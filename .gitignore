@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.coverage
+.pytest_cache/
+.ruff_cache/
+dist/
+
+# Terraform working files. The generated example has no lock file on purpose: the check script
+# tests it against the pinned provider version in terraform.tf.
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.bak
+
+# Output of real runs: inventories hold account data and stay on the laptop.
+/inventory*.json
+/terraform/
+/reports/

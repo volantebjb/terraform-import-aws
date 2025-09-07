@@ -1,0 +1,28 @@
+[project]
+name = "aws-tf-import"
+version = "0.0.0"
+description = "Bring hand-made AWS IAM and S3 resources under Terraform: discover, classify, generate import blocks and HCL, compare, and plan cleanup."
+readme = "README.md"
+license = "MIT"
+requires-python = "==3.13.*"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest==8.4.1",
+    "pytest-cov==6.2.1",
+    "ruff==0.12.9",
+    "ty==0.0.1a18",
+]
+
+[build-system]
+requires = ["uv_build==0.8.11"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Every dependency, the dev tools too, stays at the versions of mid August 2025.
+exclude-newer = "2025-08-16T00:00:00Z"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
