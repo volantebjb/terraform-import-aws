@@ -1,0 +1,54 @@
+# Git hooks of this repo. They are the only gate: the repo has no CI. Skip once with
+# `LEFTHOOK=0 git commit`, but run the same checks by hand before you push.
+#
+# pre-commit (fast):
+#   - secrets    gitleaks on the staged diff
+#   - shellcheck staged shell scripts
+#   - ruff, ruff format
+#                check the staged Python files
+#   - ty         checks the whole repo when a Python file is staged
+#   - terraform fmt
+#                staged Terraform files
+# pre-push (slower):
+#   - pytest     every test, moto only, coverage at least 90%
+#   - terraform output
+#                scripts/check-terraform.sh: example output up to date, fmt, validate, tflint
+#
+# Versions are the ones of September 2025. ruff and ty run through `uv run` at the versions in
+# uv.lock. gitleaks, shellcheck, Terraform and tflint are the laptop's binaries; the README
+# lists their target versions.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: secrets
+      run: gitleaks git --staged --redact --no-banner
+    - name: shellcheck
+      glob: "*.sh"
+      run: shellcheck {staged_files}
+    - name: ruff
+      glob: "*.py"
+      run: uv run ruff check {staged_files}
+    - name: ruff format
+      glob: "*.py"
+      run: uv run ruff format --check {staged_files}
+    # ty checks the whole repo: a type error can come from a file that was not staged.
+    - name: ty
+      glob: "*.py"
+      run: uv run ty check
+    - name: terraform fmt
+      glob: "*.tf"
+      run: terraform fmt -check {staged_files}
+
+commit-msg:
+  jobs:
+    # The first line must look like `feat: text` or `fix(scope): text`.
+    - name: message
+      run: |
+        head -n 1 {1} | grep -qE '^(feat|fix|docs|test|chore|refactor|build)(\([a-z]+\))?: .+'
+
+pre-push:
+  jobs:
+    - name: pytest
+      run: uv run pytest -q
+    - name: terraform output
+      run: bash scripts/check-terraform.sh
