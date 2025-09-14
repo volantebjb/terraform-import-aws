@@ -25,4 +25,4 @@ exclude-newer = "2025-08-16T00:00:00Z"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers"
+addopts = "--strict-markers --cov=aws_tf_import --cov-report=term-missing --cov-fail-under=90"
