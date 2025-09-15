@@ -1,0 +1,44 @@
+"""Discover step: read IAM and S3 from one AWS account into an inventory file."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+from typing import Any
+
+import boto3
+from botocore.config import Config
+
+from aws_tf_import.discover_iam import NameFilter, discover_iam
+from aws_tf_import.models import Inventory
+
+log = logging.getLogger(__name__)
+
+# Adaptive retries slow down on throttling instead of failing a run over 1,000 resources.
+RETRY = Config(retries={"mode": "adaptive", "max_attempts": 10})
+
+SERVICES = ("iam",)
+
+
+def discover(
+    session: Any,
+    services: tuple[str, ...] = SERVICES,
+    include: str | None = None,
+    exclude: str | None = None,
+) -> Inventory:
+    keep = NameFilter(include, exclude)
+    errors: list[str] = []
+    account = session.client("sts", config=RETRY).get_caller_identity()["Account"]
+    inventory = Inventory(account_id=account, discovered_at=datetime.now(UTC).isoformat())
+
+    if "iam" in services:
+        log.info("reading IAM")
+        inventory.resources += discover_iam(session.client("iam", config=RETRY), keep, errors)
+    inventory.errors = errors
+    for err in errors:
+        log.warning("%s", err)
+    return inventory
+
+
+def make_session(profile: str | None, region: str | None) -> Any:
+    return boto3.Session(profile_name=profile, region_name=region)

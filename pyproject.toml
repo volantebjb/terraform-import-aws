@@ -5,10 +5,13 @@ description = "Bring hand-made AWS IAM and S3 resources under Terraform: discove
 readme = "README.md"
 license = "MIT"
 requires-python = "==3.13.*"
-dependencies = []
+dependencies = [
+    "boto3==1.40.11",
+]
 
 [dependency-groups]
 dev = [
+    "moto[iam]==5.1.10",
     "pytest==8.4.1",
     "pytest-cov==6.2.1",
     "ruff==0.12.9",
