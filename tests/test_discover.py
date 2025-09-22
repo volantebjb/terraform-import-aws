@@ -22,7 +22,19 @@ def test_discovers_hand_made_iam_and_skips_service_linked(aws: boto3.Session) ->
     assert role["description"] == "App servers"
     assert role["max_session_duration"] == 7200
     assert role["tags"] == {"team": "platform"}
+    assert set(role["inline_policies"]) == {"inline-logs"}
+    assert "arn:aws:iam::aws:policy/ReadOnlyAccess" in role["attached_policies"]
     assert found["role:old-batch"].data["path"] == "/batch/"
+
+
+def test_policy_attachments(aws: boto3.Session) -> None:
+    found = by_key(discover(aws))
+    policy = found["policy:read-logs"].data
+    assert policy["attached_roles"] == ["app-server", "old-batch"]
+    assert policy["document"]["Statement"][0]["Sid"] == "ReadLogs"
+    assert found["policy:unused-policy"].data["attached_roles"] == []
+    # AWS managed policies are not imported.
+    assert not any(k.startswith("policy:ReadOnly") for k in found)
 
 
 def test_name_filters(aws: boto3.Session) -> None:

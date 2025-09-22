@@ -70,3 +70,12 @@ def seed_iam(iam: Any) -> None:
     iam.put_role_policy(
         RoleName="app-server", PolicyName="inline-logs", PolicyDocument=json.dumps(READ_LOGS)
     )
+    arn = iam.create_policy(
+        PolicyName="read-logs", PolicyDocument=json.dumps(READ_LOGS), Description="Read logs"
+    )["Policy"]["Arn"]
+    iam.create_policy(PolicyName="unused-policy", PolicyDocument=json.dumps(READ_LOGS))
+    iam.attach_role_policy(RoleName="app-server", PolicyArn=arn)
+    iam.attach_role_policy(
+        RoleName="app-server", PolicyArn="arn:aws:iam::aws:policy/ReadOnlyAccess"
+    )
+    iam.attach_role_policy(RoleName="old-batch", PolicyArn=arn)

@@ -11,8 +11,9 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import unquote
 
+from botocore.exceptions import ClientError
 
-from aws_tf_import.models import ROLE, Resource
+from aws_tf_import.models import POLICY, ROLE, Resource
 
 log = logging.getLogger(__name__)
 
@@ -88,6 +89,7 @@ def discover_iam(iam: Any, keep: Callable[[str], bool], errors: list[str]) -> li
     resources: list[Resource] = []
     roles = _roles(details["RoleDetailList"], role_extra, keep)
     resources += roles
+    resources += _policies(iam, details["Policies"], details, keep, errors)
     return resources
 
 
@@ -121,6 +123,62 @@ def _roles(
                     "last_used_region": last.get("Region"),
                     "inline_policies": inline(r.get("RolePolicyList")),
                     "attached_policies": attached(r.get("AttachedManagedPolicies")),
+                },
+            )
+        )
+    return out
+
+
+def _policies(
+    iam: Any,
+    detail: list[dict[str, Any]],
+    all_details: dict[str, list[Any]],
+    keep: Callable[[str], bool],
+    errors: list[str],
+) -> list[Resource]:
+    users_of: dict[str, list[str]] = {}
+    for kind, items, name_key in (
+        ("roles", all_details["RoleDetailList"], "RoleName"),
+        ("users", all_details["UserDetailList"], "UserName"),
+        ("groups", all_details["GroupDetailList"], "GroupName"),
+    ):
+        for item in items:
+            for arn in attached(item.get("AttachedManagedPolicies")):
+                users_of.setdefault(f"{kind}:{arn}", []).append(item[name_key])
+
+    out = []
+    for p in detail:
+        arn = p["Arn"]
+        # Some API answers (and moto) leave out PolicyName; the ARN always ends with it.
+        name = p.get("PolicyName") or arn.rsplit("/", 1)[-1]
+        if not keep(name):
+            continue
+        default = next(
+            (v for v in p.get("PolicyVersionList", []) if v.get("IsDefaultVersion")), None
+        )
+        if default is None:
+            errors.append(f"policy {name}: no default version in the API answer, skipped")
+            continue
+        try:
+            policy_tags = tags(iam.list_policy_tags(PolicyArn=arn).get("Tags"))
+        except ClientError as err:
+            errors.append(f"policy {name}: cannot read tags: {err}")
+            policy_tags = {}
+        out.append(
+            Resource(
+                kind=POLICY,
+                name=name,
+                arn=arn,
+                data={
+                    "path": p["Path"],
+                    "description": p.get("Description", ""),
+                    "document": policy_doc(default["Document"]),
+                    "tags": policy_tags,
+                    "created": iso(p.get("CreateDate")),
+                    "boundary_usage_count": p.get("PermissionsBoundaryUsageCount", 0),
+                    "attached_roles": sorted(users_of.get(f"roles:{arn}", [])),
+                    "attached_users": sorted(users_of.get(f"users:{arn}", [])),
+                    "attached_groups": sorted(users_of.get(f"groups:{arn}", [])),
                 },
             )
         )
