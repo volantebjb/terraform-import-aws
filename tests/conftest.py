@@ -79,3 +79,15 @@ def seed_iam(iam: Any) -> None:
         RoleName="app-server", PolicyArn="arn:aws:iam::aws:policy/ReadOnlyAccess"
     )
     iam.attach_role_policy(RoleName="old-batch", PolicyArn=arn)
+    iam.create_instance_profile(InstanceProfileName="app-server")
+    iam.add_role_to_instance_profile(InstanceProfileName="app-server", RoleName="app-server")
+
+    iam.create_group(GroupName="developers")
+    iam.create_group(GroupName="empty-group")
+    iam.attach_group_policy(GroupName="developers", PolicyArn=arn)
+    iam.create_user(UserName="alice", Tags=[{"Key": "team", "Value": "platform"}])
+    iam.add_user_to_group(GroupName="developers", UserName="alice")
+    iam.put_user_policy(
+        UserName="alice", PolicyName="alice-extra", PolicyDocument=json.dumps(READ_LOGS)
+    )
+    iam.create_access_key(UserName="alice")

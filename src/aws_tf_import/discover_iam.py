@@ -13,7 +13,7 @@ from urllib.parse import unquote
 
 from botocore.exceptions import ClientError
 
-from aws_tf_import.models import POLICY, ROLE, Resource
+from aws_tf_import.models import GROUP, INSTANCE_PROFILE, POLICY, ROLE, USER, Resource
 
 log = logging.getLogger(__name__)
 
@@ -85,11 +85,16 @@ def discover_iam(iam: Any, keep: Callable[[str], bool], errors: list[str]) -> li
         Filter=["Role", "User", "Group", "LocalManagedPolicy"],
     )
     role_extra = {r["RoleName"]: r for r in _list(iam, "list_roles", "Roles")}
+    user_extra = {u["UserName"]: u for u in _list(iam, "list_users", "Users")}
 
     resources: list[Resource] = []
     roles = _roles(details["RoleDetailList"], role_extra, keep)
     resources += roles
+    resources += _users(iam, details["UserDetailList"], user_extra, keep, errors)
+    resources += _groups(details["GroupDetailList"], keep)
     resources += _policies(iam, details["Policies"], details, keep, errors)
+    kept_roles = {r.name for r in roles}
+    resources += _instance_profiles(iam, kept_roles, keep)
     return resources
 
 
@@ -127,6 +132,71 @@ def _roles(
             )
         )
     return out
+
+
+def _access_key_last_used(iam: Any, user: str, errors: list[str]) -> str | None:
+    latest: str | None = None
+    try:
+        keys = _list(iam, "list_access_keys", "AccessKeyMetadata", UserName=user)
+        for key in keys:
+            got = iam.get_access_key_last_used(AccessKeyId=key["AccessKeyId"])
+            used = iso(got.get("AccessKeyLastUsed", {}).get("LastUsedDate"))
+            if used and (latest is None or used > latest):
+                latest = used
+    except ClientError as err:
+        errors.append(f"user {user}: cannot read access keys: {err}")
+    return latest
+
+
+def _users(
+    iam: Any,
+    detail: list[dict[str, Any]],
+    extra: dict[str, dict[str, Any]],
+    keep: Callable[[str], bool],
+    errors: list[str],
+) -> list[Resource]:
+    out = []
+    for u in detail:
+        name = u["UserName"]
+        if not keep(name):
+            continue
+        out.append(
+            Resource(
+                kind=USER,
+                name=name,
+                arn=u["Arn"],
+                data={
+                    "path": u["Path"],
+                    "permissions_boundary": boundary(u.get("PermissionsBoundary")),
+                    "tags": tags(u.get("Tags")),
+                    "created": iso(u.get("CreateDate")),
+                    "password_last_used": iso(extra.get(name, {}).get("PasswordLastUsed")),
+                    "access_key_last_used": _access_key_last_used(iam, name, errors),
+                    "groups": sorted(u.get("GroupList", [])),
+                    "inline_policies": inline(u.get("UserPolicyList")),
+                    "attached_policies": attached(u.get("AttachedManagedPolicies")),
+                },
+            )
+        )
+    return out
+
+
+def _groups(detail: list[dict[str, Any]], keep: Callable[[str], bool]) -> list[Resource]:
+    return [
+        Resource(
+            kind=GROUP,
+            name=g["GroupName"],
+            arn=g["Arn"],
+            data={
+                "path": g["Path"],
+                "created": iso(g.get("CreateDate")),
+                "inline_policies": inline(g.get("GroupPolicyList")),
+                "attached_policies": attached(g.get("AttachedManagedPolicies")),
+            },
+        )
+        for g in detail
+        if keep(g["GroupName"])
+    ]
 
 
 def _policies(
@@ -179,6 +249,33 @@ def _policies(
                     "attached_roles": sorted(users_of.get(f"roles:{arn}", [])),
                     "attached_users": sorted(users_of.get(f"users:{arn}", [])),
                     "attached_groups": sorted(users_of.get(f"groups:{arn}", [])),
+                },
+            )
+        )
+    return out
+
+
+def _instance_profiles(
+    iam: Any, kept_roles: set[str], keep: Callable[[str], bool]
+) -> list[Resource]:
+    out = []
+    for p in _list(iam, "list_instance_profiles", "InstanceProfiles"):
+        name = p["InstanceProfileName"]
+        roles = [r["RoleName"] for r in p.get("Roles", [])]
+        if roles and not any(r in kept_roles for r in roles):
+            # Its role is service-linked or filtered out: the profile goes with it.
+            continue
+        if not keep(name):
+            continue
+        out.append(
+            Resource(
+                kind=INSTANCE_PROFILE,
+                name=name,
+                arn=p["Arn"],
+                data={
+                    "path": p["Path"],
+                    "roles": roles,
+                    "created": iso(p.get("CreateDate")),
                 },
             )
         )
