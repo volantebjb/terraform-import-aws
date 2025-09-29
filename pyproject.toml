@@ -11,7 +11,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "moto[iam]==5.1.10",
+    "moto[iam,s3]==5.1.10",
     "pytest==8.4.1",
     "pytest-cov==6.2.1",
     "ruff==0.12.9",

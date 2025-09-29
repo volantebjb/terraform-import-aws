@@ -49,6 +49,7 @@ def aws(monkeypatch: pytest.MonkeyPatch) -> Iterator[boto3.Session]:
     with mock_aws():
         session = boto3.Session(region_name="us-east-1")
         seed_iam(session.client("iam"))
+        seed_s3(session)
         yield session
 
 
@@ -91,3 +92,93 @@ def seed_iam(iam: Any) -> None:
         UserName="alice", PolicyName="alice-extra", PolicyDocument=json.dumps(READ_LOGS)
     )
     iam.create_access_key(UserName="alice")
+
+
+def seed_s3(session: boto3.Session) -> None:
+    s3 = session.client("s3", region_name="us-east-1")
+    s3.create_bucket(Bucket="app-logs")
+    # Before the deny policy: moto treats its own calls as not HTTPS.
+    s3.put_object(Bucket="app-logs", Key="logs/a.txt", Body=b"hello")
+    s3.put_bucket_versioning(Bucket="app-logs", VersioningConfiguration={"Status": "Enabled"})
+    s3.put_bucket_encryption(
+        Bucket="app-logs",
+        ServerSideEncryptionConfiguration={
+            "Rules": [
+                {
+                    "ApplyServerSideEncryptionByDefault": {
+                        "SSEAlgorithm": "aws:kms",
+                        "KMSMasterKeyID": "alias/app-logs",
+                    },
+                    "BucketKeyEnabled": True,
+                }
+            ]
+        },
+    )
+    s3.put_bucket_lifecycle_configuration(
+        Bucket="app-logs",
+        LifecycleConfiguration={
+            "Rules": [
+                {
+                    "ID": "expire-old",
+                    "Status": "Enabled",
+                    "Filter": {"Prefix": "logs/"},
+                    "Expiration": {"Days": 365},
+                    "Transitions": [{"Days": 30, "StorageClass": "STANDARD_IA"}],
+                    "NoncurrentVersionExpiration": {"NoncurrentDays": 30},
+                    "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 7},
+                }
+            ]
+        },
+    )
+    s3.put_public_access_block(
+        Bucket="app-logs",
+        PublicAccessBlockConfiguration={
+            "BlockPublicAcls": True,
+            "IgnorePublicAcls": True,
+            "BlockPublicPolicy": True,
+            "RestrictPublicBuckets": True,
+        },
+    )
+    s3.put_bucket_tagging(
+        Bucket="app-logs", Tagging={"TagSet": [{"Key": "team", "Value": "platform"}]}
+    )
+    s3.put_bucket_policy(
+        Bucket="app-logs",
+        Policy=json.dumps(
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Sid": "DenyHttp",
+                        "Effect": "Deny",
+                        "Principal": "*",
+                        "Action": "s3:*",
+                        "Resource": ["arn:aws:s3:::app-logs", "arn:aws:s3:::app-logs/*"],
+                        "Condition": {"Bool": {"aws:SecureTransport": "false"}},
+                    }
+                ],
+            }
+        ),
+    )
+
+    eu = session.client("s3", region_name="eu-west-1")
+    eu.create_bucket(
+        Bucket="eu-public-site",
+        CreateBucketConfiguration={"LocationConstraint": "eu-west-1"},
+    )
+    eu.put_bucket_policy(
+        Bucket="eu-public-site",
+        Policy=json.dumps(
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Effect": "Allow",
+                        "Principal": "*",
+                        "Action": "s3:GetObject",
+                        "Resource": "arn:aws:s3:::eu-public-site/*",
+                    }
+                ],
+            }
+        ),
+    )
