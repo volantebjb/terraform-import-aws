@@ -9,6 +9,9 @@ dependencies = [
     "boto3==1.40.11",
 ]
 
+[project.scripts]
+aws-tf-import = "aws_tf_import.cli:main"
+
 [dependency-groups]
 dev = [
     "moto[iam,s3]==5.1.10",
