@@ -1,0 +1,559 @@
+{
+  "schema_version": 1,
+  "account_id": "123456789012",
+  "discovered_at": "2024-12-30T09:00:00+00:00",
+  "resources": [
+    {
+      "kind": "role",
+      "name": "app-server",
+      "arn": "arn:aws:iam::123456789012:role/app-server",
+      "data": {
+        "path": "/",
+        "description": "App servers",
+        "max_session_duration": 7200,
+        "assume_role_policy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "permissions_boundary": null,
+        "tags": {
+          "team": "platform"
+        },
+        "created": "2023-06-30T00:00:00+00:00",
+        "last_used": "2024-12-29T08:00:00+00:00",
+        "last_used_region": "us-east-1",
+        "inline_policies": {
+          "inline-logs": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Sid": "ReadLogs",
+                "Effect": "Allow",
+                "Action": [
+                  "s3:GetObject",
+                  "s3:ListBucket"
+                ],
+                "Resource": [
+                  "arn:aws:s3:::app-logs",
+                  "arn:aws:s3:::app-logs/${aws:username}/*"
+                ]
+              }
+            ]
+          }
+        },
+        "attached_policies": [
+          "arn:aws:iam::123456789012:policy/read-logs",
+          "arn:aws:iam::aws:policy/ReadOnlyAccess"
+        ]
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "role",
+      "name": "old-batch",
+      "arn": "arn:aws:iam::123456789012:role/batch/old-batch",
+      "data": {
+        "path": "/batch/",
+        "description": "",
+        "max_session_duration": 3600,
+        "assume_role_policy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "permissions_boundary": null,
+        "tags": {},
+        "created": "2023-06-30T00:00:00+00:00",
+        "last_used": "2024-05-17T10:00:00+00:00",
+        "last_used_region": "us-east-1",
+        "inline_policies": {},
+        "attached_policies": [
+          "arn:aws:iam::123456789012:policy/read-logs"
+        ]
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "user",
+      "name": "alice",
+      "arn": "arn:aws:iam::123456789012:user/alice",
+      "data": {
+        "path": "/",
+        "permissions_boundary": null,
+        "tags": {
+          "team": "platform"
+        },
+        "created": "2023-06-30T00:00:00+00:00",
+        "password_last_used": null,
+        "access_key_last_used": "2024-12-16T12:00:00+00:00",
+        "groups": [
+          "developers"
+        ],
+        "inline_policies": {
+          "alice-extra": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Sid": "ReadLogs",
+                "Effect": "Allow",
+                "Action": [
+                  "s3:GetObject",
+                  "s3:ListBucket"
+                ],
+                "Resource": [
+                  "arn:aws:s3:::app-logs",
+                  "arn:aws:s3:::app-logs/${aws:username}/*"
+                ]
+              }
+            ]
+          }
+        },
+        "attached_policies": []
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "group",
+      "name": "developers",
+      "arn": "arn:aws:iam::123456789012:group/developers",
+      "data": {
+        "path": "/",
+        "created": "2023-06-30T00:00:00+00:00",
+        "inline_policies": {},
+        "attached_policies": [
+          "arn:aws:iam::123456789012:policy/read-logs"
+        ]
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "group",
+      "name": "empty-group",
+      "arn": "arn:aws:iam::123456789012:group/empty-group",
+      "data": {
+        "path": "/",
+        "created": "2023-06-30T00:00:00+00:00",
+        "inline_policies": {},
+        "attached_policies": []
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "policy",
+      "name": "unused-policy",
+      "arn": "arn:aws:iam::123456789012:policy/unused-policy",
+      "data": {
+        "path": "/",
+        "description": "",
+        "document": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadLogs",
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetObject",
+                "s3:ListBucket"
+              ],
+              "Resource": [
+                "arn:aws:s3:::app-logs",
+                "arn:aws:s3:::app-logs/${aws:username}/*"
+              ]
+            }
+          ]
+        },
+        "tags": {},
+        "created": "2023-06-30T00:00:00+00:00",
+        "boundary_usage_count": 0,
+        "attached_roles": [],
+        "attached_users": [],
+        "attached_groups": []
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "policy",
+      "name": "read-logs",
+      "arn": "arn:aws:iam::123456789012:policy/read-logs",
+      "data": {
+        "path": "/",
+        "description": "Read logs",
+        "document": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadLogs",
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetObject",
+                "s3:ListBucket"
+              ],
+              "Resource": [
+                "arn:aws:s3:::app-logs",
+                "arn:aws:s3:::app-logs/${aws:username}/*"
+              ]
+            }
+          ]
+        },
+        "tags": {},
+        "created": "2023-06-30T00:00:00+00:00",
+        "boundary_usage_count": 0,
+        "attached_roles": [
+          "app-server",
+          "old-batch"
+        ],
+        "attached_users": [],
+        "attached_groups": [
+          "developers"
+        ]
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "instance_profile",
+      "name": "app-server",
+      "arn": "arn:aws:iam::123456789012:instance-profile/app-server",
+      "data": {
+        "path": "/",
+        "roles": [
+          "app-server"
+        ],
+        "created": "2023-06-30T00:00:00+00:00"
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "bucket",
+      "name": "app-logs",
+      "arn": "arn:aws:s3:::app-logs",
+      "data": {
+        "region": "us-east-1",
+        "created": "2023-06-30T00:00:00+00:00",
+        "tags": {
+          "team": "platform"
+        },
+        "policy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyHttp",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                "arn:aws:s3:::app-logs",
+                "arn:aws:s3:::app-logs/*"
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        },
+        "versioning": "Enabled",
+        "mfa_delete": null,
+        "encryption_rules": [
+          {
+            "ApplyServerSideEncryptionByDefault": {
+              "SSEAlgorithm": "aws:kms",
+              "KMSMasterKeyID": "alias/app-logs"
+            },
+            "BucketKeyEnabled": true
+          }
+        ],
+        "lifecycle_rules": [
+          {
+            "Expiration": {
+              "Days": 365
+            },
+            "ID": "expire-old",
+            "Filter": {
+              "Prefix": "logs/"
+            },
+            "Status": "Enabled",
+            "Transitions": [
+              {
+                "Days": 30,
+                "StorageClass": "STANDARD_IA"
+              }
+            ],
+            "NoncurrentVersionExpiration": {
+              "NoncurrentDays": 30
+            },
+            "AbortIncompleteMultipartUpload": {
+              "DaysAfterInitiation": 7
+            }
+          },
+          {
+            "ID": "tmp-files",
+            "Status": "Enabled",
+            "Filter": {
+              "And": {
+                "Prefix": "tmp/",
+                "Tags": [
+                  {
+                    "Key": "temp",
+                    "Value": "true"
+                  }
+                ],
+                "ObjectSizeGreaterThan": 1024
+              }
+            },
+            "Expiration": {
+              "Date": "2025-07-15T00:00:00Z"
+            }
+          },
+          {
+            "ID": "archive",
+            "Status": "Disabled",
+            "Filter": {
+              "Tag": {
+                "Key": "archive",
+                "Value": "yes"
+              }
+            },
+            "NoncurrentVersionTransitions": [
+              {
+                "NoncurrentDays": 60,
+                "StorageClass": "GLACIER",
+                "NewerNoncurrentVersions": 2
+              }
+            ]
+          }
+        ],
+        "public_access_block": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "has_objects": true
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "bucket",
+      "name": "eu-public-site",
+      "arn": "arn:aws:s3:::eu-public-site",
+      "data": {
+        "region": "eu-west-1",
+        "created": "2023-06-30T00:00:00+00:00",
+        "tags": {},
+        "policy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": "*",
+              "Action": "s3:GetObject",
+              "Resource": "arn:aws:s3:::eu-public-site/*"
+            }
+          ]
+        },
+        "versioning": null,
+        "mfa_delete": null,
+        "encryption_rules": [
+          {
+            "ApplyServerSideEncryptionByDefault": {
+              "SSEAlgorithm": "AES256"
+            },
+            "BucketKeyEnabled": false
+          }
+        ],
+        "lifecycle_rules": [],
+        "public_access_block": null,
+        "has_objects": false
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "role",
+      "name": "legacy-etl",
+      "arn": "arn:aws:iam::123456789012:role/legacy-etl",
+      "data": {
+        "path": "/",
+        "description": "",
+        "max_session_duration": 3600,
+        "assume_role_policy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "permissions_boundary": null,
+        "tags": {
+          "aws:cloudformation:stack-name": "x",
+          "owner": "data"
+        },
+        "created": "2022-05-10T00:00:00+00:00",
+        "last_used": null,
+        "last_used_region": null,
+        "inline_policies": {
+          "etl-inline": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "glue:*",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:RequestedRegion": "us-east-1"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "attached_policies": [
+          "arn:aws:iam::123456789012:policy/etl-only"
+        ]
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "role",
+      "name": "new-ci",
+      "arn": "arn:aws:iam::123456789012:role/new-ci",
+      "data": {
+        "path": "/",
+        "description": "",
+        "max_session_duration": 3600,
+        "assume_role_policy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "permissions_boundary": null,
+        "tags": {},
+        "created": "2024-12-16T00:00:00+00:00",
+        "last_used": null,
+        "last_used_region": null,
+        "inline_policies": {},
+        "attached_policies": []
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "policy",
+      "name": "etl-only",
+      "arn": "arn:aws:iam::123456789012:policy/etl-only",
+      "data": {
+        "path": "/",
+        "description": "",
+        "document": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "glue:*",
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": {
+                  "aws:RequestedRegion": "us-east-1"
+                }
+              }
+            }
+          ]
+        },
+        "tags": {},
+        "created": "2022-05-10T00:00:00+00:00",
+        "boundary_usage_count": 0,
+        "attached_roles": [
+          "legacy-etl"
+        ],
+        "attached_users": [],
+        "attached_groups": []
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    },
+    {
+      "kind": "instance_profile",
+      "name": "legacy-etl",
+      "arn": "arn:aws:iam::123456789012:instance-profile/legacy-etl",
+      "data": {
+        "path": "/",
+        "roles": [
+          "legacy-etl"
+        ],
+        "created": "2022-05-10T00:00:00+00:00"
+      },
+      "status": "",
+      "delete": false,
+      "reason": "",
+      "findings": []
+    }
+  ],
+  "errors": [],
+  "classified_at": "",
+  "stale_days": null
+}
