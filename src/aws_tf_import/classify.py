@@ -24,9 +24,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from aws_tf_import.models import (
+    GROUP,
+    INSTANCE_PROFILE,
+    POLICY,
     ROLE,
     USER,
     Inventory,
+    Resource,
 )
 
 USED = "USED"
@@ -92,6 +96,58 @@ def classify(
         u.status, u.reason = usage_status(last, parse_time(u.data.get("created")), cutoff)
         u.delete = u.status == NOT_USED
 
+    for p in inventory.by_kind(POLICY):
+        _classify_policy(p, role_status)
+
+    for ip in inventory.by_kind(INSTANCE_PROFILE):
+        _classify_instance_profile(ip, role_status)
+
+    members: dict[str, int] = {}
+    for u in inventory.by_kind(USER):
+        for g in u.data.get("groups", []):
+            members[g] = members.get(g, 0) + 1
+    for g in inventory.by_kind(GROUP):
+        count = members.get(g.name, 0)
+        g.status = HAS_MEMBERS if count else EMPTY
+        g.reason = f"{count} member(s)" if count else "no members, review by hand"
+        g.delete = False
+
     inventory.classified_at = now.isoformat()
     inventory.stale_days = stale_days
     return inventory
+
+
+def _classify_policy(p: Resource, role_status: dict[str, str]) -> None:
+    roles = p.data.get("attached_roles", [])
+    users = p.data.get("attached_users", [])
+    groups = p.data.get("attached_groups", [])
+    p.delete = False
+    if p.data.get("boundary_usage_count", 0):
+        p.status, p.reason = ATTACHED, "used as a permissions boundary"
+    elif users or groups:
+        p.status, p.reason = ATTACHED, f"attached to {len(users)} user(s), {len(groups)} group(s)"
+    elif not roles:
+        p.status, p.reason, p.delete = NOT_ATTACHED, "not attached to anything", True
+    else:
+        # A role missing from the inventory (service-linked, filtered out) counts as in use.
+        statuses = {role_status.get(name, USED) for name in roles}
+        if statuses == {NOT_USED}:
+            p.status, p.delete = ATTACHED_TO_UNUSED, True
+            p.reason = f"attached only to {len(roles)} not used role(s)"
+        elif statuses <= {STALE, NOT_USED}:
+            # Kept: deleting it would take permissions from a STALE role that we keep.
+            p.status = ATTACHED_TO_STALE
+            p.reason = f"attached only to {len(roles)} stale or not used role(s)"
+        else:
+            p.status, p.reason = ATTACHED, f"attached to {len(roles)} role(s) in use"
+
+
+def _classify_instance_profile(ip: Resource, role_status: dict[str, str]) -> None:
+    roles = ip.data.get("roles", [])
+    ip.delete = False
+    if not roles:
+        ip.status, ip.reason = EMPTY, "no role, review by hand"
+    elif all(role_status.get(r) == NOT_USED for r in roles):
+        ip.status, ip.reason, ip.delete = ROLE_NOT_USED, "its role is not used", True
+    else:
+        ip.status, ip.reason = IN_USE, "its role is kept"

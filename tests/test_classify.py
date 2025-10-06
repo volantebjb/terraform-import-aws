@@ -4,7 +4,12 @@ from pathlib import Path
 import pytest
 
 from aws_tf_import.classify import (
+    ATTACHED,
+    ATTACHED_TO_STALE,
+    ATTACHED_TO_UNUSED,
+    EMPTY,
     NEW,
+    NOT_ATTACHED,
     NOT_USED,
     STALE,
     USED,
@@ -34,13 +39,60 @@ def test_roles_follow_the_90_day_rule(classified: dict[str, Resource]) -> None:
     ]
 
 
+def test_policies(classified: dict[str, Resource]) -> None:
+    assert classified["policy:read-logs"].status == ATTACHED
+    assert classified["policy:unused-policy"].status == NOT_ATTACHED
+    assert classified["policy:etl-only"].status == ATTACHED_TO_UNUSED
+    assert classified["policy:etl-only"].delete
+    assert not classified["policy:read-logs"].delete
+
+
+def test_instance_profiles_and_groups(classified: dict[str, Resource]) -> None:
+    assert classified["instance_profile:legacy-etl"].delete
+    assert not classified["instance_profile:app-server"].delete
+    assert classified["group:empty-group"].status == EMPTY
+    assert not classified["group:empty-group"].delete
+
+
 def test_usage_status_edges() -> None:
     cutoff = datetime(2024, 9, 16, tzinfo=UTC)
     assert usage_status(None, None, cutoff)[0] == NOT_USED
     assert usage_status(cutoff, None, cutoff)[0] == USED
 
 
-def test_users_use_the_latest_activity() -> None:
+def _policy(roles: list[str], **extra: object) -> Resource:
+    data = {"attached_roles": roles, "attached_users": [], "attached_groups": [], **extra}
+    return Resource("policy", "p", "arn:p", data)
+
+
+def _role(name: str, last_used: str | None) -> Resource:
+    return Resource("role", name, data={"last_used": last_used, "created": "2020-01-01"})
+
+
+def test_policy_on_stale_and_unused_roles_is_kept() -> None:
+    inv = Inventory(
+        "1",
+        "now",
+        [
+            _role("stale", "2024-01-17T00:00:00+00:00"),
+            _role("unused", None),
+            _policy(["stale", "unused"]),
+        ],
+    )
+    policy = classify(inv, 90, AS_OF).find("policy", "p")
+    assert policy is not None
+    assert policy.status == ATTACHED_TO_STALE
+    assert not policy.delete
+
+
+def test_boundary_and_unknown_roles_count_as_used() -> None:
+    inv = Inventory("1", "now", [_policy([], boundary_usage_count=2)])
+    assert classify(inv, 90, AS_OF).resources[0].status == ATTACHED
+    inv = Inventory("1", "now", [_role("unused", None), _policy(["unused", "outside"])])
+    assert classify(inv, 90, AS_OF).resources[1].status == ATTACHED
+
+
+def test_users_use_the_latest_activity_and_empty_profiles() -> None:
     user = Resource(
         "user",
         "u",
@@ -49,5 +101,7 @@ def test_users_use_the_latest_activity() -> None:
             "access_key_last_used": "2024-12-25T00:00:00Z",
         },
     )
-    classify(Inventory("1", "now", [user]), 90, AS_OF)
+    profile = Resource("instance_profile", "ip", data={"roles": []})
+    classify(Inventory("1", "now", [user, profile]), 90, AS_OF)
     assert user.status == USED
+    assert profile.status == EMPTY and not profile.delete
