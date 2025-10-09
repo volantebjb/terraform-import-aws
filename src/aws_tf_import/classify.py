@@ -24,6 +24,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from aws_tf_import.models import (
+    BUCKET,
     GROUP,
     INSTANCE_PROFILE,
     POLICY,
@@ -112,6 +113,9 @@ def classify(
         g.reason = f"{count} member(s)" if count else "no members, review by hand"
         g.delete = False
 
+    for b in inventory.by_kind(BUCKET):
+        _classify_bucket(b)
+
     inventory.classified_at = now.isoformat()
     inventory.stale_days = stale_days
     return inventory
@@ -151,3 +155,51 @@ def _classify_instance_profile(ip: Resource, role_status: dict[str, str]) -> Non
         ip.status, ip.reason, ip.delete = ROLE_NOT_USED, "its role is not used", True
     else:
         ip.status, ip.reason = IN_USE, "its role is kept"
+
+
+def bucket_findings(data: dict) -> list[str]:
+    findings = []
+    pab = data.get("public_access_block")
+    if not pab:
+        findings.append("no public access block")
+    elif not all(pab.get(k) for k in _PAB_KEYS):
+        off = [k for k in _PAB_KEYS if not pab.get(k)]
+        findings.append("public access block not fully on: " + ", ".join(off))
+    if not data.get("encryption_rules"):
+        findings.append("no default encryption")
+    if data.get("versioning") != "Enabled":
+        findings.append("versioning is not enabled")
+    if not data.get("lifecycle_rules"):
+        findings.append("no lifecycle rules")
+    if _public_policy(data.get("policy")):
+        findings.append("bucket policy allows any principal with no condition")
+    return findings
+
+
+_PAB_KEYS = ("BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets")
+
+
+def _public_policy(policy: dict | None) -> bool:
+    if not policy:
+        return False
+    statements = policy.get("Statement", [])
+    if isinstance(statements, dict):
+        statements = [statements]
+    for s in statements:
+        principal = s.get("Principal")
+        public = principal == "*" or (isinstance(principal, dict) and principal.get("AWS") == "*")
+        if s.get("Effect") == "Allow" and public and not s.get("Condition"):
+            return True
+    return False
+
+
+def _classify_bucket(b: Resource) -> None:
+    has_objects = b.data.get("has_objects")
+    b.delete = False
+    if has_objects is None:
+        b.status, b.reason = UNKNOWN, "could not list objects"
+    elif has_objects:
+        b.status, b.reason = HAS_OBJECTS, "has objects"
+    else:
+        b.status, b.reason = EMPTY, "empty, review by hand"
+    b.findings = bucket_findings(b.data)

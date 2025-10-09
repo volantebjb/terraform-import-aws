@@ -12,7 +12,9 @@ from aws_tf_import.classify import (
     NOT_ATTACHED,
     NOT_USED,
     STALE,
+    UNKNOWN,
     USED,
+    bucket_findings,
     classify,
     usage_status,
 )
@@ -47,11 +49,15 @@ def test_policies(classified: dict[str, Resource]) -> None:
     assert not classified["policy:read-logs"].delete
 
 
-def test_instance_profiles_and_groups(classified: dict[str, Resource]) -> None:
+def test_instance_profiles_groups_buckets(classified: dict[str, Resource]) -> None:
     assert classified["instance_profile:legacy-etl"].delete
     assert not classified["instance_profile:app-server"].delete
     assert classified["group:empty-group"].status == EMPTY
     assert not classified["group:empty-group"].delete
+    site = classified["bucket:eu-public-site"]
+    assert site.status == EMPTY and not site.delete
+    assert "bucket policy allows any principal with no condition" in site.findings
+    assert classified["bucket:app-logs"].findings == []
 
 
 def test_usage_status_edges() -> None:
@@ -102,6 +108,20 @@ def test_users_use_the_latest_activity_and_empty_profiles() -> None:
         },
     )
     profile = Resource("instance_profile", "ip", data={"roles": []})
-    classify(Inventory("1", "now", [user, profile]), 90, AS_OF)
+    bucket = Resource("bucket", "b", data={"has_objects": None})
+    classify(Inventory("1", "now", [user, profile, bucket]), 90, AS_OF)
     assert user.status == USED
     assert profile.status == EMPTY and not profile.delete
+    assert bucket.status == UNKNOWN
+
+
+def test_bucket_findings() -> None:
+    pab = {"BlockPublicAcls": True, "IgnorePublicAcls": False}
+    policy = {"Statement": {"Effect": "Allow", "Principal": {"AWS": "*"}}}
+    findings = bucket_findings({"public_access_block": pab, "policy": policy})
+    assert findings[0].startswith("public access block not fully on: IgnorePublicAcls")
+    assert "bucket policy allows any principal with no condition" in findings
+    guarded = {"Statement": [{"Effect": "Allow", "Principal": "*", "Condition": {"x": 1}}]}
+    assert "bucket policy allows any principal with no condition" not in bucket_findings(
+        {"policy": guarded}
+    )
