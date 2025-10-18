@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import boto3
 import pytest
@@ -11,14 +12,19 @@ def run(*args: str | Path) -> int:
     return cli.main([str(a) for a in args])
 
 
-def test_discover_writes_an_inventory(
-    aws: boto3.Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_full_pipeline_against_moto(
+    aws: boto3.Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
     monkeypatch.setattr(cli, "make_session", lambda profile, region: aws)
     inv = tmp_path / "inventory.json"
 
     assert run("discover", "--out", inv) == 0
-    assert Inventory.load(inv).find("role", "app-server")
+    assert run("-v", "classify", "--inventory", inv, "--report", tmp_path / "r.md",
+               "--csv", tmp_path / "r.csv", "--as-of", "2025-07-31") == 0  # fmt: skip
+    classified = Inventory.load(inv)
+    assert classified.classified_at.startswith("2025-07-31")
+    assert "kind,name,arn,status" in (tmp_path / "r.csv").read_text()
+    assert "Cleanup candidates" in (tmp_path / "r.md").read_text()
 
 
 def test_argument_errors(tmp_path: Path) -> None:
@@ -26,3 +32,5 @@ def test_argument_errors(tmp_path: Path) -> None:
     Inventory("1", "now").save(inv)
     with pytest.raises(SystemExit):
         run("discover", "--services", "ec2")
+    with pytest.raises(SystemExit):
+        run("classify", "--as-of", "")

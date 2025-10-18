@@ -12,9 +12,13 @@ import argparse
 import logging
 import sys
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
+from aws_tf_import.classify import DEFAULT_STALE_DAYS, classify, parse_time
 from aws_tf_import.discover import SERVICES, discover, make_session
+from aws_tf_import.models import Inventory
+from aws_tf_import.report import to_csv, to_markdown
 
 log = logging.getLogger("aws_tf_import")
 
@@ -25,6 +29,13 @@ def _services(value: str) -> tuple[str, ...]:
     if bad or not chosen:
         raise argparse.ArgumentTypeError(f"services must be from {SERVICES}, got {value!r}")
     return chosen
+
+
+def _as_of(value: str) -> datetime:
+    parsed = parse_time(value)
+    if parsed is None:
+        raise argparse.ArgumentTypeError("--as-of needs an ISO date, for example 2025-03-31")
+    return parsed
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -43,7 +54,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--exclude", help="regex: skip names that match")
     p.add_argument("--out", type=Path, default=Path("inventory.json"))
 
+    p = sub.add_parser("classify", help="mark used, stale and not used resources")
+    p.add_argument("--inventory", type=Path, default=Path("inventory.json"))
+    p.add_argument("--stale-days", type=int, default=DEFAULT_STALE_DAYS)
+    p.add_argument("--as-of", type=_as_of, help="classify as of this time (default: now)")
+    p.add_argument("--out", type=Path, help="write here (default: overwrite --inventory)")
+    p.add_argument("--report", type=Path, help="write a Markdown report")
+    p.add_argument("--csv", type=Path, help="write a CSV report")
+
     return parser
+
+
+def _write(path: Path | None, text: str) -> None:
+    if path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        log.info("wrote %s", path)
 
 
 def run(args: argparse.Namespace) -> int:
@@ -54,7 +80,18 @@ def run(args: argparse.Namespace) -> int:
         inventory.save(args.out)
         print(f"{len(inventory.resources)} resources, {len(inventory.errors)} errors -> {args.out}")
         return 0
-    return 0
+
+    inventory = Inventory.load(args.inventory)
+
+    if args.command == "classify":
+        classify(inventory, args.stale_days, args.as_of)
+        inventory.save(args.out or args.inventory)
+        _write(args.report, to_markdown(inventory))
+        _write(args.csv, to_csv(inventory))
+        candidates = sum(r.delete for r in inventory.resources)
+        print(f"{len(inventory.resources)} resources, {candidates} cleanup candidates")
+        return 0
+    raise SystemExit(f"unknown command: {args.command}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
