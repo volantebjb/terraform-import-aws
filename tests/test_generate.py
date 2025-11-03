@@ -19,6 +19,16 @@ def _role(name: str, **data: object) -> Resource:
     return Resource("role", name, f"arn:aws:iam::1:role/{name}", {**base, **data})
 
 
+def test_skip_set_and_literal_fallback(tmp_path: Path) -> None:
+    profile = Resource("instance_profile", "web", "arn:ip", {"roles": ["web"], "path": "/"})
+    inv = Inventory("1", "now", [_role("web"), profile])
+    gen = generate(inv, tmp_path, "us-east-1", skip={"role:web"})
+    text = (tmp_path / "iam_instance_profiles.tf").read_text()
+    assert 'role = "web"' in text
+    assert not (tmp_path / "iam_roles.tf").exists()
+    assert [e.owner for e in gen.entries] == ["instance_profile:web"]
+
+
 def test_skip_candidates(tmp_path: Path) -> None:
     unused = _role("unused")
     unused.delete = True

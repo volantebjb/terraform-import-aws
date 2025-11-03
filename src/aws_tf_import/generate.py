@@ -17,8 +17,10 @@ from typing import Any
 from aws_tf_import.hcl import Attr, Block, Expr, JsonEncode, render_file
 from aws_tf_import.models import (
     GROUP,
+    INSTANCE_PROFILE,
     POLICY,
     ROLE,
+    USER,
     Inventory,
     Resource,
 )
@@ -32,8 +34,10 @@ FILES = {
     POLICY: "iam_policies.tf",
     GROUP: "iam_groups.tf",
     ROLE: "iam_roles.tf",
+    USER: "iam_users.tf",
+    INSTANCE_PROFILE: "iam_instance_profiles.tf",
 }
-ORDER = (POLICY, GROUP, ROLE)
+ORDER = (POLICY, GROUP, ROLE, USER, INSTANCE_PROFILE)
 
 
 @dataclass
@@ -160,6 +164,29 @@ class Generator:
         self._principal_policies(r, "role", Expr(f"{address}.name"))
         return address
 
+    def _user(self, u: Resource) -> str:
+        d = u.data
+        b = _body(
+            ("name", u.name),
+            ("path", _not_default(d.get("path"), "/")),
+            ("permissions_boundary", d.get("permissions_boundary")),
+            ("tags", user_tags(d.get("tags", {})) or None),
+        )
+        address = self.add(u, "aws_iam_user", label_base(u.name), b, u.name)
+        ref = Expr(f"{address}.name")
+        self._principal_policies(u, "user", ref)
+        groups = d.get("groups", [])
+        if groups:
+            m = _body(("user", ref), ("groups", [self.ref(GROUP, g, "name") for g in groups]))
+            self.add(
+                u,
+                "aws_iam_user_group_membership",
+                label_base(u.name),
+                m,
+                "/".join([u.name, *groups]),
+            )
+        return address
+
     def _principal_policies(self, owner: Resource, principal: str, ref: Expr) -> None:
         base = label_base(owner.name)
         for policy_name, doc in sorted(owner.data.get("inline_policies", {}).items()):
@@ -181,6 +208,15 @@ class Generator:
                 f"{owner.name}/{arn}",
                 policy_arn=arn,
             )
+
+    def _instance_profile(self, ip: Resource) -> str:
+        roles = ip.data.get("roles", [])
+        b = _body(
+            ("name", ip.name),
+            ("path", _not_default(ip.data.get("path"), "/")),
+            ("role", self.ref(ROLE, roles[0], "name") if roles else None),
+        )
+        return self.add(ip, "aws_iam_instance_profile", label_base(ip.name), b, ip.name)
 
     # Output
 
