@@ -16,6 +16,7 @@ from typing import Any
 
 from aws_tf_import.hcl import Attr, Block, Expr, JsonEncode, render_file
 from aws_tf_import.models import (
+    BUCKET,
     GROUP,
     INSTANCE_PROFILE,
     POLICY,
@@ -36,8 +37,9 @@ FILES = {
     ROLE: "iam_roles.tf",
     USER: "iam_users.tf",
     INSTANCE_PROFILE: "iam_instance_profiles.tf",
+    BUCKET: "s3_buckets.tf",
 }
-ORDER = (POLICY, GROUP, ROLE, USER, INSTANCE_PROFILE)
+ORDER = (POLICY, GROUP, ROLE, USER, INSTANCE_PROFILE, BUCKET)
 
 
 @dataclass
@@ -60,6 +62,10 @@ def user_tags(raw: dict[str, str]) -> dict[str, str]:
     return {k: v for k, v in sorted(raw.items()) if not k.startswith("aws:")}
 
 
+def region_alias(region: str) -> str:
+    return region.replace("-", "_")
+
+
 class Generator:
     def __init__(
         self,
@@ -76,6 +82,7 @@ class Generator:
         self.entries: list[Entry] = []
         self._used: dict[str, set[str]] = {}
         self._address: dict[str, str] = {}
+        self.regions: set[str] = set()
 
     def selected(self) -> list[Resource]:
         out = []
@@ -218,6 +225,55 @@ class Generator:
         )
         return self.add(ip, "aws_iam_instance_profile", label_base(ip.name), b, ip.name)
 
+    # S3
+
+    def _bucket(self, bucket: Resource) -> str:
+        d = bucket.data
+        region = d.get("region") or self.default_region
+        provider = None
+        if region != self.default_region:
+            self.regions.add(region)
+            provider = f"aws.{region_alias(region)}"
+        base = label_base(bucket.name)
+        b = _body(("bucket", bucket.name), ("tags", user_tags(d.get("tags", {})) or None))
+        address = self.add(bucket, "aws_s3_bucket", base, b, bucket.name, provider)
+        ref = Expr(f"{address}.id")
+
+        def child(tf_type: str, body: Block) -> None:
+            body.items.insert(0, Attr("bucket", ref))
+            self.add(bucket, tf_type, base, body, bucket.name, provider)
+
+        if d.get("policy"):
+            child("aws_s3_bucket_policy", _body(("policy", JsonEncode(d["policy"]))))
+        if d.get("versioning") in ("Enabled", "Suspended"):
+            conf = Block("versioning_configuration")
+            conf.attr("status", d["versioning"])
+            if d.get("mfa_delete") in ("Enabled", "Disabled"):
+                conf.attr("mfa_delete", d["mfa_delete"])
+            child("aws_s3_bucket_versioning", Block("").block(conf))
+        if d.get("encryption_rules"):
+            body = Block("")
+            for rule in d["encryption_rules"]:
+                body.block(_sse_rule(rule))
+            child("aws_s3_bucket_server_side_encryption_configuration", body)
+        if d.get("lifecycle_rules"):
+            body = Block("")
+            for rule in d["lifecycle_rules"]:
+                body.block(_lifecycle_rule(rule))
+            child("aws_s3_bucket_lifecycle_configuration", body)
+        pab = d.get("public_access_block")
+        if pab:
+            child(
+                "aws_s3_bucket_public_access_block",
+                _body(
+                    ("block_public_acls", bool(pab.get("BlockPublicAcls"))),
+                    ("block_public_policy", bool(pab.get("BlockPublicPolicy"))),
+                    ("ignore_public_acls", bool(pab.get("IgnorePublicAcls"))),
+                    ("restrict_public_buckets", bool(pab.get("RestrictPublicBuckets"))),
+                ),
+            )
+        return address
+
     # Output
 
     def render(self) -> dict[str, str]:
@@ -252,6 +308,12 @@ class Generator:
 
     def _provider_blocks(self) -> list[Block]:
         blocks = [Block("provider", ["aws"]).attr("region", self.default_region)]
+        for region in sorted(self.regions):
+            blocks.append(
+                Block("provider", ["aws"])
+                .attr("alias", region_alias(region))
+                .attr("region", region)
+            )
         return blocks
 
     @staticmethod
@@ -272,6 +334,98 @@ def _body(*pairs: tuple[str, Any]) -> Block:
         if value is not None:
             b.attr(key, value)
     return b
+
+
+def _sse_rule(rule: dict[str, Any]) -> Block:
+    default = rule.get("ApplyServerSideEncryptionByDefault", {})
+    inner = Block("apply_server_side_encryption_by_default").attr(
+        "sse_algorithm", default.get("SSEAlgorithm", "AES256")
+    )
+    if default.get("KMSMasterKeyID"):
+        inner.attr("kms_master_key_id", default["KMSMasterKeyID"])
+    out = Block("rule")
+    if "BucketKeyEnabled" in rule:
+        out.attr("bucket_key_enabled", bool(rule["BucketKeyEnabled"]))
+    return out.block(inner)
+
+
+def _lifecycle_filter(rule: dict[str, Any]) -> Block:
+    f = Block("filter")
+    raw = rule.get("Filter")
+    if raw is None:
+        if "Prefix" in rule:
+            f.attr("prefix", rule["Prefix"])
+        return f
+    if "And" in raw:
+        a = raw["And"]
+        inner = Block("and")
+        if "Prefix" in a:
+            inner.attr("prefix", a["Prefix"])
+        if a.get("Tags"):
+            inner.attr("tags", {t["Key"]: t["Value"] for t in a["Tags"]})
+        for api, tf in _SIZE_KEYS:
+            if api in a:
+                inner.attr(tf, a[api])
+        return f.block(inner)
+    if "Prefix" in raw:
+        f.attr("prefix", raw["Prefix"])
+    for api, tf in _SIZE_KEYS:
+        if api in raw:
+            f.attr(tf, raw[api])
+    if "Tag" in raw:
+        f.block(Block("tag").attr("key", raw["Tag"]["Key"]).attr("value", raw["Tag"]["Value"]))
+    return f
+
+
+_SIZE_KEYS = (
+    ("ObjectSizeGreaterThan", "object_size_greater_than"),
+    ("ObjectSizeLessThan", "object_size_less_than"),
+)
+
+
+def _lifecycle_rule(rule: dict[str, Any]) -> Block:
+    out = Block("rule").attr("id", rule.get("ID", "")).attr("status", rule["Status"])
+    out.block(_lifecycle_filter(rule))
+    exp = rule.get("Expiration")
+    if exp:
+        e = Block("expiration")
+        if "Days" in exp:
+            e.attr("days", exp["Days"])
+        if "Date" in exp:
+            e.attr("date", exp["Date"])
+        if "ExpiredObjectDeleteMarker" in exp:
+            e.attr("expired_object_delete_marker", exp["ExpiredObjectDeleteMarker"])
+        out.block(e)
+    for t in rule.get("Transitions", []):
+        tb = Block("transition")
+        if "Days" in t:
+            tb.attr("days", t["Days"])
+        if "Date" in t:
+            tb.attr("date", t["Date"])
+        out.block(tb.attr("storage_class", t["StorageClass"]))
+    nve = rule.get("NoncurrentVersionExpiration")
+    if nve:
+        nb = Block("noncurrent_version_expiration")
+        if "NoncurrentDays" in nve:
+            nb.attr("noncurrent_days", nve["NoncurrentDays"])
+        if "NewerNoncurrentVersions" in nve:
+            nb.attr("newer_noncurrent_versions", nve["NewerNoncurrentVersions"])
+        out.block(nb)
+    for t in rule.get("NoncurrentVersionTransitions", []):
+        tb = Block("noncurrent_version_transition")
+        if "NoncurrentDays" in t:
+            tb.attr("noncurrent_days", t["NoncurrentDays"])
+        if "NewerNoncurrentVersions" in t:
+            tb.attr("newer_noncurrent_versions", t["NewerNoncurrentVersions"])
+        out.block(tb.attr("storage_class", t["StorageClass"]))
+    abort = rule.get("AbortIncompleteMultipartUpload")
+    if abort:
+        out.block(
+            Block("abort_incomplete_multipart_upload").attr(
+                "days_after_initiation", abort["DaysAfterInitiation"]
+            )
+        )
+    return out
 
 
 def generate(

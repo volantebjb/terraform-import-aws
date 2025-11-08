@@ -46,3 +46,39 @@ def test_manifest_lists_owners_and_policy_arns(tmp_path: Path) -> None:
     entries = {e["address"]: e for e in manifest["entries"]}
     assert entries["aws_iam_role_policy_attachment.app__x"]["policy_arn"].endswith("/X")
     assert entries["aws_iam_role.app"]["owner"] == "role:app"
+
+
+def test_bucket_settings_edge_cases(tmp_path: Path) -> None:
+    bucket = Resource(
+        "bucket",
+        "b",
+        "arn:aws:s3:::b",
+        {
+            "region": "us-east-1",
+            "versioning": "Suspended",
+            "mfa_delete": "Disabled",
+            "encryption_rules": [{"ApplyServerSideEncryptionByDefault": {}}],
+            "lifecycle_rules": [
+                {"ID": "legacy", "Status": "Enabled", "Prefix": "old/"},
+                {
+                    "Status": "Enabled",
+                    "Filter": {"ObjectSizeLessThan": 10},
+                    "Expiration": {"ExpiredObjectDeleteMarker": True},
+                    "Transitions": [{"Date": "2025-01-16T00:00:00Z", "StorageClass": "GLACIER"}],
+                    "NoncurrentVersionExpiration": {"NewerNoncurrentVersions": 3},
+                },
+                {"ID": "none", "Status": "Enabled"},
+            ],
+        },
+    )
+    generate(Inventory("1", "now", [bucket]), tmp_path, "us-east-1")
+    text = (tmp_path / "s3_buckets.tf").read_text()
+    assert 'mfa_delete = "Disabled"' in text
+    assert 'sse_algorithm = "AES256"' in text
+    assert 'prefix = "old/"' in text
+    assert "object_size_less_than = 10" in text
+    assert "expired_object_delete_marker = true" in text
+    assert 'date          = "2025-01-16T00:00:00Z"' in text
+    assert "newer_noncurrent_versions = 3" in text
+    assert "filter {}" in text
+    assert "provider" not in text
