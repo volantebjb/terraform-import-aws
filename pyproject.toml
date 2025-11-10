@@ -6,7 +6,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = "==3.13.*"
 dependencies = [
-    "boto3==1.40.11",
+    "boto3==1.40.25",
 ]
 
 [project.scripts]
@@ -14,20 +14,20 @@ aws-tf-import = "aws_tf_import.cli:main"
 
 [dependency-groups]
 dev = [
-    "moto[iam,s3]==5.1.10",
-    "pytest==8.4.1",
+    "moto[iam,s3]==5.1.11",
+    "pytest==8.4.2",
     "pytest-cov==6.2.1",
-    "ruff==0.12.9",
-    "ty==0.0.1a18",
+    "ruff==0.12.12",
+    "ty==0.0.1a20",
 ]
 
 [build-system]
-requires = ["uv_build==0.8.11"]
+requires = ["uv_build==0.8.15"]
 build-backend = "uv_build"
 
 [tool.uv]
-# Every dependency, the dev tools too, stays at the versions of mid August 2025.
-exclude-newer = "2025-08-16T00:00:00Z"
+# Every dependency, the dev tools too, stays at the versions of September 2025.
+exclude-newer = "2025-09-06T00:00:00Z"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
