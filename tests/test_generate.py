@@ -4,6 +4,39 @@ from pathlib import Path
 from aws_tf_import.generate import MANIFEST, Generator, generate, label_base
 from aws_tf_import.models import Inventory, Resource
 
+ROOT = Path(__file__).parent.parent
+EXAMPLE = ROOT / "examples"
+
+
+def test_output_matches_the_committed_example(tmp_path: Path) -> None:
+    """The example folder is what scripts/check-terraform.sh checks with fmt and validate. If this
+    test fails after a wanted change, write the example again (see the README)."""
+    inv = Inventory.load(EXAMPLE / "classified.json")
+    generate(inv, tmp_path, "us-east-1")
+    expected = sorted(p.name for p in (EXAMPLE / "terraform").iterdir() if p.is_file())
+    assert sorted(p.name for p in tmp_path.iterdir()) == expected
+    for name in expected:
+        want = (EXAMPLE / "terraform" / name).read_text(encoding="utf-8")
+        assert (tmp_path / name).read_text(encoding="utf-8") == want, name
+
+
+def test_example_has_references_aliases_and_no_aws_tags() -> None:
+    tf = EXAMPLE / "terraform"
+    roles = (tf / "iam_roles.tf").read_text()
+    assert "role       = aws_iam_role.app_server.name" in roles
+    assert "policy_arn = aws_iam_policy.read_logs.arn" in roles
+    assert '"arn:aws:iam::aws:policy/ReadOnlyAccess"' in roles
+    assert "aws:cloudformation" not in roles
+    assert "$${aws:username}" in roles
+    buckets = (tf / "s3_buckets.tf").read_text()
+    assert "provider = aws.eu_west_1" in buckets
+    assert "object_size_greater_than = 1024" in buckets
+    imports = (tf / "imports.tf").read_text()
+    assert 'id = "app-server/arn:aws:iam::aws:policy/ReadOnlyAccess"' in imports
+    assert 'id = "alice/developers"' in imports
+    assert 'id = "app-server:inline-logs"' in imports
+    assert 'alias  = "eu_west_1"' in (tf / "providers.tf").read_text()
+
 
 def test_labels_are_valid_and_unique() -> None:
     assert label_base("My-Role.v2") == "my_role_v2"

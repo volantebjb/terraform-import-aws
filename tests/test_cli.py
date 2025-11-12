@@ -16,7 +16,7 @@ def test_full_pipeline_against_moto(
     aws: boto3.Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
     monkeypatch.setattr(cli, "make_session", lambda profile, region: aws)
-    inv = tmp_path / "inventory.json"
+    inv, tf = tmp_path / "inventory.json", tmp_path / "tf"
 
     assert run("discover", "--out", inv) == 0
     assert run("-v", "classify", "--inventory", inv, "--report", tmp_path / "r.md",
@@ -25,6 +25,9 @@ def test_full_pipeline_against_moto(
     assert classified.classified_at.startswith("2025-07-31")
     assert "kind,name,arn,status" in (tmp_path / "r.csv").read_text()
     assert "Cleanup candidates" in (tmp_path / "r.md").read_text()
+
+    assert run("generate", "--inventory", inv, "--out-dir", tf) == 0
+    assert (tf / "imports.tf").exists()
 
 
 def test_argument_errors(tmp_path: Path) -> None:

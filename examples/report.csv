@@ -1,0 +1,15 @@
+kind,name,arn,status,delete,reason,findings
+role,app-server,arn:aws:iam::123456789012:role/app-server,USED,no,last used 2024-12-29,
+role,old-batch,arn:aws:iam::123456789012:role/batch/old-batch,STALE,no,"last used 2024-05-17, before 2024-10-01",
+user,alice,arn:aws:iam::123456789012:user/alice,USED,no,last used 2024-12-16,
+group,developers,arn:aws:iam::123456789012:group/developers,HAS_MEMBERS,no,1 member(s),
+group,empty-group,arn:aws:iam::123456789012:group/empty-group,EMPTY,no,"no members, review by hand",
+policy,unused-policy,arn:aws:iam::123456789012:policy/unused-policy,NOT_ATTACHED,yes,not attached to anything,
+policy,read-logs,arn:aws:iam::123456789012:policy/read-logs,ATTACHED,no,"attached to 0 user(s), 1 group(s)",
+instance_profile,app-server,arn:aws:iam::123456789012:instance-profile/app-server,IN_USE,no,its role is kept,
+bucket,app-logs,arn:aws:s3:::app-logs,HAS_OBJECTS,no,has objects,
+bucket,eu-public-site,arn:aws:s3:::eu-public-site,EMPTY,no,"empty, review by hand",no public access block; versioning is not enabled; no lifecycle rules; bucket policy allows any principal with no condition
+role,legacy-etl,arn:aws:iam::123456789012:role/legacy-etl,NOT_USED,yes,never used,
+role,new-ci,arn:aws:iam::123456789012:role/new-ci,NEW,no,"never used, created 2024-12-16",
+policy,etl-only,arn:aws:iam::123456789012:policy/etl-only,ATTACHED_TO_UNUSED,yes,attached only to 1 not used role(s),
+instance_profile,legacy-etl,arn:aws:iam::123456789012:instance-profile/legacy-etl,ROLE_NOT_USED,yes,its role is not used,
