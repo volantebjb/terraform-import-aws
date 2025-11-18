@@ -29,10 +29,20 @@ def test_full_pipeline_against_moto(
     assert run("generate", "--inventory", inv, "--out-dir", tf) == 0
     assert (tf / "imports.tf").exists()
 
+    assert run("compare", "--inventory", inv, "--tf-dir", tf, "--json", tmp_path / "c.json") == 0
+    assert "Not in Terraform (to import) | 0" in capsys.readouterr().out
+
+    assert run("generate", "--inventory", inv, "--out-dir", tmp_path / "again",
+               "--existing-tf", tf, "--skip-candidates") == 0  # fmt: skip
+    assert "already managed" in capsys.readouterr().out
+    assert not (tmp_path / "again" / "imports.tf").exists()
+
 
 def test_argument_errors(tmp_path: Path) -> None:
     inv = tmp_path / "inv.json"
     Inventory("1", "now").save(inv)
+    with pytest.raises(SystemExit, match="--tf-dir"):
+        run("compare", "--inventory", inv)
     with pytest.raises(SystemExit):
         run("discover", "--services", "ec2")
     with pytest.raises(SystemExit):

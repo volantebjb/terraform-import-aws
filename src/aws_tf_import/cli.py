@@ -9,6 +9,7 @@ needs AWS credentials.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from collections.abc import Sequence
@@ -16,6 +17,8 @@ from datetime import datetime
 from pathlib import Path
 
 from aws_tf_import.classify import DEFAULT_STALE_DAYS, classify, parse_time
+from aws_tf_import.compare import compare
+from aws_tf_import.compare import render_markdown as compare_markdown
 from aws_tf_import.discover import SERVICES, discover, make_session
 from aws_tf_import.generate import generate
 from aws_tf_import.models import Inventory
@@ -68,8 +71,29 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out-dir", type=Path, default=Path("terraform"))
     p.add_argument("--region", default="us-east-1", help="region of the default provider")
     p.add_argument(
+        "--existing-tf",
+        type=Path,
+        action="append",
+        default=[],
+        help="skip resources already in this Terraform folder (repeatable)",
+    )
+    p.add_argument(
+        "--existing-state",
+        type=Path,
+        action="append",
+        default=[],
+        help="skip resources already in this state file (repeatable)",
+    )
+    p.add_argument(
         "--skip-candidates", action="store_true", help="do not import cleanup candidates"
     )
+
+    p = sub.add_parser("compare", help="compare the inventory with existing Terraform")
+    p.add_argument("--inventory", type=Path, default=Path("inventory.json"))
+    p.add_argument("--tf-dir", type=Path, action="append", default=[])
+    p.add_argument("--state", type=Path, action="append", default=[])
+    p.add_argument("--report", type=Path, help="write a Markdown report")
+    p.add_argument("--json", type=Path, help="write the result as JSON")
 
     return parser
 
@@ -107,10 +131,24 @@ def run(args: argparse.Namespace) -> int:
         return 0
 
     if args.command == "generate":
+        skip: set[str] = set()
+        if args.existing_tf or args.existing_state:
+            skip = compare(inventory, args.existing_tf, args.existing_state).managed_keys
         if args.skip_candidates:
             _need_classified(inventory, "generate --skip-candidates")
-        gen = generate(inventory, args.out_dir, args.region, set(), args.skip_candidates)
-        print(f"{len(gen.entries)} import blocks -> {args.out_dir}")
+        gen = generate(inventory, args.out_dir, args.region, skip, args.skip_candidates)
+        print(f"{len(gen.entries)} import blocks -> {args.out_dir} ({len(skip)} already managed)")
+        return 0
+
+    if args.command == "compare":
+        if not args.tf_dir and not args.state:
+            raise SystemExit("compare: give at least one --tf-dir or --state")
+        result = compare(inventory, args.tf_dir, args.state)
+        text = compare_markdown(result)
+        _write(args.report, text)
+        _write(args.json, json.dumps(result.to_dict(), indent=2) + "\n")
+        if not args.report:
+            print(text)
         return 0
     raise SystemExit(f"unknown command: {args.command}")
 
