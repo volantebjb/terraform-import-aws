@@ -5,6 +5,8 @@ import pytest
 
 from aws_tf_import.cleanup import (
     DESTROY,
+    FORGET,
+    REMOVED_FILE,
     plan_cleanup,
     remove_blocks,
     render_markdown,
@@ -81,10 +83,19 @@ def test_destroy_mode_removes_blocks_and_keeps_backups(tf: Path) -> None:
     assert "app_server" in roles
     assert "legacy-etl" in (tf / "iam_roles.tf.bak").read_text()
     assert "unused_policy" not in (tf / "imports.tf").read_text()
+    assert not (tf / REMOVED_FILE).exists()
     again = plan_cleanup(inventory(), tf, DESTROY)
     assert again.files == {}
     assert len(again.missing) == len(plan.addresses)
     assert "Not found in the files" in render_markdown(again, applied=False)
+
+
+def test_forget_mode_writes_removed_blocks(tf: Path) -> None:
+    (tf / REMOVED_FILE).write_text("# old\n")
+    plan_cleanup(inventory(), tf, FORGET, apply=True)
+    removed = (tf / REMOVED_FILE).read_text()
+    assert removed.startswith("# old\n\nremoved {\n  from = aws_iam_instance_profile.legacy_etl")
+    assert removed.count("destroy = false") == 6
 
 
 def test_errors(tf: Path, tmp_path: Path) -> None:

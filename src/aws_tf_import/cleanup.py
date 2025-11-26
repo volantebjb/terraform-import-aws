@@ -1,9 +1,11 @@
 """Cleanup step: plan the removal of not-used resources from the Terraform code.
 
-It edits `.tf` files only. It never calls AWS. One mode:
+It edits `.tf` files only. It never calls AWS. Two modes:
 
 - `destroy`: delete the `resource` and `import` blocks. After the resources were imported, the
   next `terraform apply` deletes them in AWS.
+- `forget`: delete the blocks and write `removed` blocks with `destroy = false`. Terraform stops
+  managing the resources and leaves them in AWS.
 
 Without `apply=True` it only returns the plan. With it, each changed file keeps a `.bak` copy.
 A deleted role takes its inline policies, attachments and instance profiles with it. A deleted
@@ -20,10 +22,13 @@ from pathlib import Path
 from typing import Any
 
 from aws_tf_import.generate import MANIFEST
+from aws_tf_import.hcl import Block, Expr, render_block
 from aws_tf_import.models import INSTANCE_PROFILE, POLICY, ROLE, Inventory
 
 DESTROY = "destroy"
-MODES = (DESTROY,)
+FORGET = "forget"
+MODES = (DESTROY, FORGET)
+REMOVED_FILE = "removed.tf"
 
 _RESOURCE_HEAD = re.compile(r'resource\s+"([^"]+)"\s+"([^"]+)"\s*\{')
 _IMPORT_HEAD = re.compile(r"import\s*\{")
@@ -181,15 +186,30 @@ def plan_cleanup(
             seen.update(r.split(" ", 1)[1] for r in removed if r.startswith("resource "))
     plan.missing = sorted(addresses - seen)
 
+    if mode == FORGET and addresses - set(plan.missing):
+        plan.files.setdefault(REMOVED_FILE, []).extend(
+            f"removed {a}" for a in sorted(addresses - set(plan.missing))
+        )
     if apply:
-        _write(changed)
+        _write(tf_dir, changed, sorted(addresses - set(plan.missing)), mode)
     return plan
 
 
-def _write(changed: dict[Path, str]) -> None:
+def removed_block(address: str) -> str:
+    lifecycle = Block("lifecycle").attr("destroy", False)
+    return render_block(Block("removed").attr("from", Expr(address)).block(lifecycle))
+
+
+def _write(tf_dir: Path, changed: dict[Path, str], removed: list[str], mode: str) -> None:
     for path, text in changed.items():
         shutil.copyfile(path, path.with_suffix(path.suffix + ".bak"))
         path.write_text(text, encoding="utf-8", newline="\n")
+    if mode == FORGET and removed:
+        target = tf_dir / REMOVED_FILE
+        existing = target.read_text(encoding="utf-8") if target.exists() else ""
+        blocks = "\n".join(removed_block(a) for a in removed)
+        joined = existing.rstrip("\n") + "\n\n" + blocks if existing else blocks
+        target.write_text(joined, encoding="utf-8", newline="\n")
 
 
 def render_markdown(plan: CleanupPlan, applied: bool) -> str:
