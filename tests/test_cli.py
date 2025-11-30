@@ -37,12 +37,17 @@ def test_full_pipeline_against_moto(
     assert "already managed" in capsys.readouterr().out
     assert not (tmp_path / "again" / "imports.tf").exists()
 
+    assert run("cleanup", "--inventory", inv, "--tf-dir", tf, "--report", tmp_path / "p.md") == 0
+    assert "preview only" in (tmp_path / "p.md").read_text()
+
 
 def test_argument_errors(tmp_path: Path) -> None:
     inv = tmp_path / "inv.json"
     Inventory("1", "now").save(inv)
     with pytest.raises(SystemExit, match="--tf-dir"):
         run("compare", "--inventory", inv)
+    with pytest.raises(SystemExit, match="not classified"):
+        run("cleanup", "--inventory", inv)
     with pytest.raises(SystemExit):
         run("discover", "--services", "ec2")
     with pytest.raises(SystemExit):

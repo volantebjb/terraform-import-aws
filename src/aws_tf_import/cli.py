@@ -17,6 +17,8 @@ from datetime import datetime
 from pathlib import Path
 
 from aws_tf_import.classify import DEFAULT_STALE_DAYS, classify, parse_time
+from aws_tf_import.cleanup import MODES, plan_cleanup
+from aws_tf_import.cleanup import render_markdown as cleanup_markdown
 from aws_tf_import.compare import compare
 from aws_tf_import.compare import render_markdown as compare_markdown
 from aws_tf_import.discover import SERVICES, discover, make_session
@@ -95,6 +97,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--report", type=Path, help="write a Markdown report")
     p.add_argument("--json", type=Path, help="write the result as JSON")
 
+    p = sub.add_parser("cleanup", help="plan removal of not used resources from the code")
+    p.add_argument("--inventory", type=Path, default=Path("inventory.json"))
+    p.add_argument("--tf-dir", type=Path, default=Path("terraform"))
+    p.add_argument(
+        "--mode",
+        choices=MODES,
+        default="destroy",
+        help="destroy: delete in AWS on apply; forget: removed blocks, keep in AWS",
+    )
+    p.add_argument("--apply", action="store_true", help="write the changes (default: preview)")
+    p.add_argument("--report", type=Path, help="write the plan as Markdown")
     return parser
 
 
@@ -150,7 +163,13 @@ def run(args: argparse.Namespace) -> int:
         if not args.report:
             print(text)
         return 0
-    raise SystemExit(f"unknown command: {args.command}")
+
+    _need_classified(inventory, "cleanup")
+    plan = plan_cleanup(inventory, args.tf_dir, args.mode, args.apply)
+    text = cleanup_markdown(plan, args.apply)
+    _write(args.report, text)
+    print(text)
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
