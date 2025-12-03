@@ -2,6 +2,7 @@
 # Checks the Terraform that the tool writes, with no AWS call:
 #   1. writes the example again from the test inventory and compares it with examples/terraform
 #   2. terraform fmt -check, terraform validate and tflint on the example
+#   3. the same on a copy after `cleanup --mode forget --apply`
 # Needs uv, Terraform 1.13.1 and tflint. The lefthook pre-push hook runs it.
 set -euo pipefail
 
@@ -38,5 +39,10 @@ check() {
 
 cp -R examples/terraform "$work/example"
 check "$work/example"
+
+cp -R examples/terraform "$work/forget"
+uv run --quiet aws-tf-import cleanup --inventory examples/classified.json \
+  --tf-dir "$work/forget" --mode forget --apply >/dev/null
+check "$work/forget"
 
 echo "check-terraform: ok"
