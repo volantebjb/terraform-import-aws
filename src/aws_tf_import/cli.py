@@ -130,6 +130,10 @@ def run(args: argparse.Namespace) -> int:
         )
         inventory.save(args.out)
         print(f"{len(inventory.resources)} resources, {len(inventory.errors)} errors -> {args.out}")
+        if inventory.errors:
+            # The file is still written. Resources with errors are never cleanup candidates.
+            print("discover: some reads failed; see the warnings above", file=sys.stderr)
+            return 1
         return 0
 
     inventory = Inventory.load(args.inventory)

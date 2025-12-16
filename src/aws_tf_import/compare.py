@@ -114,8 +114,14 @@ def read_tf_dir(directory: Path, unreadable: list[str]) -> list[Found]:
     return found
 
 
-def read_state(path: Path) -> list[Found]:
-    state = json.loads(path.read_text(encoding="utf-8"))
+def read_state(path: Path, unreadable: list[str] | None = None) -> list[Found]:
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        if unreadable is None:
+            raise
+        unreadable.append(f"{path}: {err}")
+        return []
     found: list[Found] = []
     for res in state.get("resources", []):
         tf_type = res.get("type")
@@ -140,7 +146,7 @@ def compare(
     for directory in tf_dirs or []:
         found += read_tf_dir(directory, result.unreadable)
     for state in states or []:
-        found += read_state(state)
+        found += read_state(state, result.unreadable)
 
     by_key: dict[str, Found] = {}
     for f in found:

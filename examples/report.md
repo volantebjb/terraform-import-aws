@@ -24,7 +24,7 @@
 ## Cleanup candidates (4)
 
 - `policy:unused-policy`: not attached to anything
-- `role:legacy-etl`: never used
+- `role:legacy-etl`: no use in the last 400 days (IAM keeps role use for 400 days)
 - `policy:etl-only`: attached only to 1 not used role(s)
 - `instance_profile:legacy-etl`: its role is not used
 

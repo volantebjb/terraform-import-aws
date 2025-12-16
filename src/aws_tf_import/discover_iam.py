@@ -134,7 +134,9 @@ def _roles(
     return out
 
 
-def _access_key_last_used(iam: Any, user: str, errors: list[str]) -> str | None:
+def _access_key_last_used(iam: Any, user: str) -> tuple[str | None, str | None]:
+    """Return (latest use, error). On an error the date is not known, which is not the same
+    as "never used": the caller must not treat the user as unused."""
     latest: str | None = None
     try:
         keys = _list(iam, "list_access_keys", "AccessKeyMetadata", UserName=user)
@@ -144,8 +146,15 @@ def _access_key_last_used(iam: Any, user: str, errors: list[str]) -> str | None:
             if used and (latest is None or used > latest):
                 latest = used
     except ClientError as err:
-        errors.append(f"user {user}: cannot read access keys: {err}")
-    return latest
+        return None, f"cannot read access keys: {err}"
+    return latest, None
+
+
+def _note(resource: Resource, problem: str | None, errors: list[str]) -> Resource:
+    if problem:
+        resource.errors.append(problem)
+        errors.append(f"{resource.kind} {resource.name}: {problem}")
+    return resource
 
 
 def _users(
@@ -160,24 +169,24 @@ def _users(
         name = u["UserName"]
         if not keep(name):
             continue
-        out.append(
-            Resource(
-                kind=USER,
-                name=name,
-                arn=u["Arn"],
-                data={
-                    "path": u["Path"],
-                    "permissions_boundary": boundary(u.get("PermissionsBoundary")),
-                    "tags": tags(u.get("Tags")),
-                    "created": iso(u.get("CreateDate")),
-                    "password_last_used": iso(extra.get(name, {}).get("PasswordLastUsed")),
-                    "access_key_last_used": _access_key_last_used(iam, name, errors),
-                    "groups": sorted(u.get("GroupList", [])),
-                    "inline_policies": inline(u.get("UserPolicyList")),
-                    "attached_policies": attached(u.get("AttachedManagedPolicies")),
-                },
-            )
+        key_used, problem = _access_key_last_used(iam, name)
+        user = Resource(
+            kind=USER,
+            name=name,
+            arn=u["Arn"],
+            data={
+                "path": u["Path"],
+                "permissions_boundary": boundary(u.get("PermissionsBoundary")),
+                "tags": tags(u.get("Tags")),
+                "created": iso(u.get("CreateDate")),
+                "password_last_used": iso(extra.get(name, {}).get("PasswordLastUsed")),
+                "access_key_last_used": key_used,
+                "groups": sorted(u.get("GroupList", [])),
+                "inline_policies": inline(u.get("UserPolicyList")),
+                "attached_policies": attached(u.get("AttachedManagedPolicies")),
+            },
         )
+        out.append(_note(user, problem, errors))
     return out
 
 
@@ -229,29 +238,29 @@ def _policies(
         if default is None:
             errors.append(f"policy {name}: no default version in the API answer, skipped")
             continue
+        problem = None
         try:
             policy_tags = tags(iam.list_policy_tags(PolicyArn=arn).get("Tags"))
         except ClientError as err:
-            errors.append(f"policy {name}: cannot read tags: {err}")
+            problem = f"cannot read tags: {err}"
             policy_tags = {}
-        out.append(
-            Resource(
-                kind=POLICY,
-                name=name,
-                arn=arn,
-                data={
-                    "path": p["Path"],
-                    "description": p.get("Description", ""),
-                    "document": policy_doc(default["Document"]),
-                    "tags": policy_tags,
-                    "created": iso(p.get("CreateDate")),
-                    "boundary_usage_count": p.get("PermissionsBoundaryUsageCount", 0),
-                    "attached_roles": sorted(users_of.get(f"roles:{arn}", [])),
-                    "attached_users": sorted(users_of.get(f"users:{arn}", [])),
-                    "attached_groups": sorted(users_of.get(f"groups:{arn}", [])),
-                },
-            )
+        policy = Resource(
+            kind=POLICY,
+            name=name,
+            arn=arn,
+            data={
+                "path": p["Path"],
+                "description": p.get("Description", ""),
+                "document": policy_doc(default["Document"]),
+                "tags": policy_tags,
+                "created": iso(p.get("CreateDate")),
+                "boundary_usage_count": p.get("PermissionsBoundaryUsageCount", 0),
+                "attached_roles": sorted(users_of.get(f"roles:{arn}", [])),
+                "attached_users": sorted(users_of.get(f"users:{arn}", [])),
+                "attached_groups": sorted(users_of.get(f"groups:{arn}", [])),
+            },
         )
+        out.append(_note(policy, problem, errors))
     return out
 
 

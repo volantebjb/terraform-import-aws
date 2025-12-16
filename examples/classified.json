@@ -57,7 +57,8 @@
       "status": "USED",
       "delete": false,
       "reason": "last used 2024-12-29",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "role",
@@ -92,7 +93,8 @@
       "status": "STALE",
       "delete": false,
       "reason": "last used 2024-05-17, before 2024-10-01",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "user",
@@ -134,7 +136,8 @@
       "status": "USED",
       "delete": false,
       "reason": "last used 2024-12-16",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "group",
@@ -151,7 +154,8 @@
       "status": "HAS_MEMBERS",
       "delete": false,
       "reason": "1 member(s)",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "group",
@@ -166,7 +170,8 @@
       "status": "EMPTY",
       "delete": false,
       "reason": "no members, review by hand",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "policy",
@@ -202,7 +207,8 @@
       "status": "NOT_ATTACHED",
       "delete": true,
       "reason": "not attached to anything",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "policy",
@@ -243,7 +249,8 @@
       "status": "ATTACHED",
       "delete": false,
       "reason": "attached to 0 user(s), 1 group(s)",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "instance_profile",
@@ -259,7 +266,8 @@
       "status": "IN_USE",
       "delete": false,
       "reason": "its role is kept",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "bucket",
@@ -373,7 +381,8 @@
       "status": "HAS_OBJECTS",
       "delete": false,
       "reason": "has objects",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "bucket",
@@ -416,7 +425,8 @@
         "versioning is not enabled",
         "no lifecycle rules",
         "bucket policy allows any principal with no condition"
-      ]
+      ],
+      "errors": []
     },
     {
       "kind": "role",
@@ -469,8 +479,9 @@
       },
       "status": "NOT_USED",
       "delete": true,
-      "reason": "never used",
-      "findings": []
+      "reason": "no use in the last 400 days (IAM keeps role use for 400 days)",
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "role",
@@ -502,8 +513,9 @@
       },
       "status": "NEW",
       "delete": false,
-      "reason": "never used, created 2024-12-16",
-      "findings": []
+      "reason": "no use in the last 400 days (IAM keeps role use for 400 days), created 2024-12-16",
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "policy",
@@ -539,7 +551,8 @@
       "status": "ATTACHED_TO_UNUSED",
       "delete": true,
       "reason": "attached only to 1 not used role(s)",
-      "findings": []
+      "findings": [],
+      "errors": []
     },
     {
       "kind": "instance_profile",
@@ -555,7 +568,8 @@
       "status": "ROLE_NOT_USED",
       "delete": true,
       "reason": "its role is not used",
-      "findings": []
+      "findings": [],
+      "errors": []
     }
   ],
   "errors": [],

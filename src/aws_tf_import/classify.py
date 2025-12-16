@@ -22,6 +22,7 @@ Nothing here deletes anything. A candidate only means the cleanup step may plan 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from aws_tf_import.models import (
     BUCKET,
@@ -66,16 +67,32 @@ def latest(*values: str | None) -> datetime | None:
     return max(times) if times else None
 
 
+# IAM keeps the last use of a role for 400 days only. A role with no date was not used in that
+# time; it may have been used before.
+ROLE_NEVER = "no use in the last 400 days (IAM keeps role use for 400 days)"
+
+
 def usage_status(
-    last_used: datetime | None, created: datetime | None, cutoff: datetime
+    last_used: datetime | None,
+    created: datetime | None,
+    cutoff: datetime,
+    never: str = "never used",
 ) -> tuple[str, str]:
     if last_used is not None:
         if last_used >= cutoff:
             return USED, f"last used {last_used.date()}"
         return STALE, f"last used {last_used.date()}, before {cutoff.date()}"
     if created is not None and created >= cutoff:
-        return NEW, f"never used, created {created.date()}"
-    return NOT_USED, "never used"
+        return NEW, f"{never}, created {created.date()}"
+    return NOT_USED, never
+
+
+def _unknown_usage(r: Resource) -> bool:
+    """A role or user whose reads failed has no reliable "last used" date."""
+    if not r.errors:
+        return False
+    r.status, r.reason = UNKNOWN, "read errors in discover: " + "; ".join(r.errors)
+    return True
 
 
 def classify(
@@ -86,15 +103,20 @@ def classify(
 
     role_status: dict[str, str] = {}
     for r in inventory.by_kind(ROLE):
-        r.status, r.reason = usage_status(
-            parse_time(r.data.get("last_used")), parse_time(r.data.get("created")), cutoff
-        )
+        if not _unknown_usage(r):
+            r.status, r.reason = usage_status(
+                parse_time(r.data.get("last_used")),
+                parse_time(r.data.get("created")),
+                cutoff,
+                ROLE_NEVER,
+            )
         r.delete = r.status == NOT_USED
         role_status[r.name] = r.status
 
     for u in inventory.by_kind(USER):
-        last = latest(u.data.get("password_last_used"), u.data.get("access_key_last_used"))
-        u.status, u.reason = usage_status(last, parse_time(u.data.get("created")), cutoff)
+        if not _unknown_usage(u):
+            last = latest(u.data.get("password_last_used"), u.data.get("access_key_last_used"))
+            u.status, u.reason = usage_status(last, parse_time(u.data.get("created")), cutoff)
         u.delete = u.status == NOT_USED
 
     for p in inventory.by_kind(POLICY):
@@ -115,6 +137,12 @@ def classify(
 
     for b in inventory.by_kind(BUCKET):
         _classify_bucket(b)
+
+    # Safety rule: a resource that was not read in full is never a cleanup candidate.
+    for r in inventory.resources:
+        if r.errors and r.delete:
+            r.delete = False
+            r.reason += "; kept: read errors in discover"
 
     inventory.classified_at = now.isoformat()
     inventory.stale_days = stale_days
@@ -186,11 +214,23 @@ def _public_policy(policy: dict | None) -> bool:
     if isinstance(statements, dict):
         statements = [statements]
     for s in statements:
-        principal = s.get("Principal")
-        public = principal == "*" or (isinstance(principal, dict) and principal.get("AWS") == "*")
-        if s.get("Effect") == "Allow" and public and not s.get("Condition"):
+        if (
+            s.get("Effect") == "Allow"
+            and _any_principal(s.get("Principal"))
+            and not s.get("Condition")
+        ):
             return True
     return False
+
+
+def _any_principal(principal: Any) -> bool:
+    """`"*"`, `{"AWS": "*"}` and `{"AWS": ["*", ...]}` all mean anyone."""
+    if principal == "*":
+        return True
+    if not isinstance(principal, dict):
+        return False
+    aws = principal.get("AWS")
+    return aws == "*" or (isinstance(aws, list) and "*" in aws)
 
 
 def _classify_bucket(b: Resource) -> None:

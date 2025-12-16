@@ -48,10 +48,10 @@ def plain(value: Any) -> Any:
 
 
 class _Reader:
-    def __init__(self, client: Any, bucket: str, errors: list[str]) -> None:
+    def __init__(self, client: Any, bucket: str) -> None:
         self.client = client
         self.bucket = bucket
-        self.errors = errors
+        self.problems: list[str] = []
 
     def get(self, op: str) -> dict[str, Any] | None:
         try:
@@ -59,7 +59,7 @@ class _Reader:
         except ClientError as err:
             code = err.response.get("Error", {}).get("Code", "")
             if code not in NOT_SET:
-                self.errors.append(f"bucket {self.bucket}: {op} failed: {code or err}")
+                self.problems.append(f"{op} failed: {code or err}")
             return None
 
 
@@ -92,7 +92,7 @@ def discover_s3(
 def _read_bucket(
     s3: Any, name: str, region: str, created: str | None, errors: list[str]
 ) -> Resource:
-    read = _Reader(s3, name, errors)
+    read = _Reader(s3, name)
 
     tagging = read.get("get_bucket_tagging")
     policy = read.get("get_bucket_policy")
@@ -106,8 +106,9 @@ def _read_bucket(
         listing = s3.list_objects_v2(Bucket=name, MaxKeys=1)
         has_objects = listing.get("KeyCount", 0) > 0
     except ClientError as err:
-        errors.append(f"bucket {name}: cannot list objects: {err}")
+        read.problems.append(f"cannot list objects: {err}")
 
+    errors.extend(f"bucket {name}: {p}" for p in read.problems)
     return Resource(
         kind=BUCKET,
         name=name,
@@ -126,4 +127,5 @@ def _read_bucket(
             "public_access_block": (pab or {}).get("PublicAccessBlockConfiguration"),
             "has_objects": has_objects,
         },
+        errors=read.problems,
     )

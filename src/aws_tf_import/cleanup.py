@@ -172,6 +172,12 @@ def plan_cleanup(
     if not manifest_path.exists():
         raise FileNotFoundError(f"{manifest_path} not found: run the generate step first")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    tf_account = manifest.get("account_id", "")
+    if tf_account and inventory.account_id and tf_account != inventory.account_id:
+        raise ValueError(
+            f"the inventory is for account {inventory.account_id}, but {tf_dir} was generated "
+            f"for account {tf_account}"
+        )
     candidates, addresses = addresses_to_remove(inventory, manifest)
     plan = CleanupPlan(mode=mode, candidates=candidates, addresses=sorted(addresses))
 
@@ -200,9 +206,17 @@ def removed_block(address: str) -> str:
     return render_block(Block("removed").attr("from", Expr(address)).block(lifecycle))
 
 
+def backup_path(path: Path) -> Path:
+    """`x.tf.bak`, or `x.tf.1.bak`, `x.tf.2.bak`... An older backup is never overwritten."""
+    candidate, n = path.with_name(path.name + ".bak"), 1
+    while candidate.exists():
+        candidate, n = path.with_name(f"{path.name}.{n}.bak"), n + 1
+    return candidate
+
+
 def _write(tf_dir: Path, changed: dict[Path, str], removed: list[str], mode: str) -> None:
     for path, text in changed.items():
-        shutil.copyfile(path, path.with_suffix(path.suffix + ".bak"))
+        shutil.copyfile(path, backup_path(path))
         path.write_text(text, encoding="utf-8", newline="\n")
     if mode == FORGET and removed:
         target = tf_dir / REMOVED_FILE
