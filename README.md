@@ -14,6 +14,31 @@ you can delete.
 Status rules: [`classify.py`](src/aws_tf_import/classify.py). Every option: `--help` on each
 command.
 
+## Types
+
+`aws-tf-import types` prints this table, and a test checks that it matches.
+
+| Terraform type | Owner | Import ID |
+|---|---|---|
+| `aws_iam_policy` | policy | `policy ARN` |
+| `aws_iam_group` | group | `group name` |
+| `aws_iam_group_policy` | group | `group:policy` |
+| `aws_iam_group_policy_attachment` | group | `group/policy-ARN` |
+| `aws_iam_role` | role | `role name` |
+| `aws_iam_role_policy` | role | `role:policy` |
+| `aws_iam_role_policy_attachment` | role | `role/policy-ARN` |
+| `aws_iam_user` | user | `user name` |
+| `aws_iam_user_policy` | user | `user:policy` |
+| `aws_iam_user_policy_attachment` | user | `user/policy-ARN` |
+| `aws_iam_user_group_membership` | user | `user/group1/group2/...` |
+| `aws_iam_instance_profile` | instance_profile | `instance profile name` |
+| `aws_s3_bucket` | bucket | `bucket name` |
+| `aws_s3_bucket_policy` | bucket | `bucket name` |
+| `aws_s3_bucket_versioning` | bucket | `bucket name` |
+| `aws_s3_bucket_server_side_encryption_configuration` | bucket | `bucket name` |
+| `aws_s3_bucket_lifecycle_configuration` | bucket | `bucket name` |
+| `aws_s3_bucket_public_access_block` | bucket | `bucket name` |
+
 ## Use
 
 ```bash

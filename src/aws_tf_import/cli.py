@@ -1,9 +1,9 @@
 """Command line: one sub-command per pipeline step.
 
-    discover -> classify -> generate -> compare -> cleanup
+    discover -> classify -> generate -> verify -> cleanup     (compare at any time)
 
-Each step reads and writes files, so a step can run again on its own, and only `discover`
-needs AWS credentials.
+Each step reads and writes files, so a step can run again on its own. `discover` reads AWS;
+`verify` runs `terraform plan`, which also reads AWS. The other steps work offline.
 """
 
 from __future__ import annotations
@@ -12,10 +12,13 @@ import argparse
 import json
 import logging
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
+from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
+from aws_tf_import import tftypes
 from aws_tf_import.classify import DEFAULT_STALE_DAYS, classify, parse_time
 from aws_tf_import.cleanup import MODES, plan_cleanup
 from aws_tf_import.cleanup import render_markdown as cleanup_markdown
@@ -27,6 +30,8 @@ from aws_tf_import.models import Inventory
 from aws_tf_import.report import to_csv, to_markdown
 
 log = logging.getLogger("aws_tf_import")
+
+Command = Callable[[argparse.Namespace], int]
 
 
 def _services(value: str) -> tuple[str, ...]:
@@ -44,15 +49,105 @@ def _as_of(value: str) -> datetime:
     return parsed
 
 
+def _write(path: Path | None, text: str) -> None:
+    if path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        log.info("wrote %s", path)
+
+
+def _load_classified(path: Path, command: str) -> Inventory:
+    inventory = Inventory.load(path)
+    if not inventory.classified_at:
+        raise SystemExit(f"{command}: the inventory is not classified; run `classify` first")
+    return inventory
+
+
+# Commands
+
+
+def cmd_discover(args: argparse.Namespace) -> int:
+    inventory = discover(
+        make_session(args.profile, args.region), args.services, args.include, args.exclude
+    )
+    inventory.save(args.out)
+    print(f"{len(inventory.resources)} resources, {len(inventory.errors)} errors -> {args.out}")
+    if inventory.errors:
+        # The file is still written. Resources with errors are never cleanup candidates.
+        print("discover: some reads failed; see the warnings above", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_classify(args: argparse.Namespace) -> int:
+    inventory = Inventory.load(args.inventory)
+    classify(inventory, args.stale_days, args.as_of)
+    inventory.save(args.out or args.inventory)
+    _write(args.report, to_markdown(inventory))
+    _write(args.csv, to_csv(inventory))
+    candidates = sum(r.delete for r in inventory.resources)
+    print(f"{len(inventory.resources)} resources, {candidates} cleanup candidates")
+    return 0
+
+
+def cmd_generate(args: argparse.Namespace) -> int:
+    if args.skip_candidates:
+        inventory = _load_classified(args.inventory, "generate --skip-candidates")
+    else:
+        inventory = Inventory.load(args.inventory)
+    skip: set[str] = set()
+    if args.existing_tf or args.existing_state:
+        skip = compare(inventory, args.existing_tf, args.existing_state).managed_keys
+    gen = generate(inventory, args.out_dir, args.region, skip, args.skip_candidates)
+    print(f"{len(gen.entries)} import blocks -> {args.out_dir} ({len(skip)} already managed)")
+    return 0
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    if not args.tf_dir and not args.state:
+        raise SystemExit("compare: give at least one --tf-dir or --state")
+    result = compare(Inventory.load(args.inventory), args.tf_dir, args.state)
+    text = compare_markdown(result)
+    _write(args.report, text)
+    _write(args.json, json.dumps(result.to_dict(), indent=2) + "\n")
+    if not args.report:
+        print(text)
+    return 0
+
+
+def cmd_cleanup(args: argparse.Namespace) -> int:
+    inventory = _load_classified(args.inventory, "cleanup")
+    plan = plan_cleanup(inventory, args.tf_dir, args.mode, args.apply)
+    text = cleanup_markdown(plan, args.apply)
+    _write(args.report, text)
+    print(text)
+    return 0
+
+
+def cmd_types(_: argparse.Namespace) -> int:
+    print(tftypes.render_table(), end="")
+    return 0
+
+
+# Parser
+
+
+def _sub(sub: argparse._SubParsersAction, name: str, func: Command, help: str) -> Any:
+    p = sub.add_parser(name, help=help, description=help)
+    p.set_defaults(func=func)
+    return p
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="aws-tf-import",
         description="Bring hand-made AWS IAM and S3 resources under Terraform.",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="debug logs")
+    parser.add_argument("--version", action="version", version=version("aws-tf-import"))
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("discover", help="read IAM and S3 into an inventory file (needs AWS)")
+    p = _sub(sub, "discover", cmd_discover, "read IAM and S3 into an inventory file (needs AWS)")
     p.add_argument("--profile", help="AWS profile name")
     p.add_argument("--region", default="us-east-1", help="region for the API calls")
     p.add_argument("--services", type=_services, default=SERVICES, help="iam,s3 (default both)")
@@ -60,7 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--exclude", help="regex: skip names that match")
     p.add_argument("--out", type=Path, default=Path("inventory.json"))
 
-    p = sub.add_parser("classify", help="mark used, stale and not used resources")
+    p = _sub(sub, "classify", cmd_classify, "mark used, stale and not used resources")
     p.add_argument("--inventory", type=Path, default=Path("inventory.json"))
     p.add_argument("--stale-days", type=int, default=DEFAULT_STALE_DAYS)
     p.add_argument("--as-of", type=_as_of, help="classify as of this time (default: now)")
@@ -68,7 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--report", type=Path, help="write a Markdown report")
     p.add_argument("--csv", type=Path, help="write a CSV report")
 
-    p = sub.add_parser("generate", help="write import blocks and HCL")
+    p = _sub(sub, "generate", cmd_generate, "write import blocks and HCL")
     p.add_argument("--inventory", type=Path, default=Path("inventory.json"))
     p.add_argument("--out-dir", type=Path, default=Path("terraform"))
     p.add_argument("--region", default="us-east-1", help="region of the default provider")
@@ -90,14 +185,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-candidates", action="store_true", help="do not import cleanup candidates"
     )
 
-    p = sub.add_parser("compare", help="compare the inventory with existing Terraform")
+    p = _sub(sub, "compare", cmd_compare, "compare the inventory with existing Terraform")
     p.add_argument("--inventory", type=Path, default=Path("inventory.json"))
     p.add_argument("--tf-dir", type=Path, action="append", default=[])
     p.add_argument("--state", type=Path, action="append", default=[])
     p.add_argument("--report", type=Path, help="write a Markdown report")
     p.add_argument("--json", type=Path, help="write the result as JSON")
 
-    p = sub.add_parser("cleanup", help="plan removal of not used resources from the code")
+    p = _sub(sub, "cleanup", cmd_cleanup, "plan removal of not used resources from the code")
     p.add_argument("--inventory", type=Path, default=Path("inventory.json"))
     p.add_argument("--tf-dir", type=Path, default=Path("terraform"))
     p.add_argument(
@@ -108,72 +203,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--apply", action="store_true", help="write the changes (default: preview)")
     p.add_argument("--report", type=Path, help="write the plan as Markdown")
+
+    _sub(sub, "types", cmd_types, "list the Terraform types and their import ID formats")
     return parser
 
 
-def _write(path: Path | None, text: str) -> None:
-    if path:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", newline="\n")
-        log.info("wrote %s", path)
-
-
-def _need_classified(inventory: Inventory, command: str) -> None:
-    if not inventory.classified_at:
-        raise SystemExit(f"{command}: the inventory is not classified; run `classify` first")
-
-
 def run(args: argparse.Namespace) -> int:
-    if args.command == "discover":
-        inventory = discover(
-            make_session(args.profile, args.region), args.services, args.include, args.exclude
-        )
-        inventory.save(args.out)
-        print(f"{len(inventory.resources)} resources, {len(inventory.errors)} errors -> {args.out}")
-        if inventory.errors:
-            # The file is still written. Resources with errors are never cleanup candidates.
-            print("discover: some reads failed; see the warnings above", file=sys.stderr)
-            return 1
-        return 0
-
-    inventory = Inventory.load(args.inventory)
-
-    if args.command == "classify":
-        classify(inventory, args.stale_days, args.as_of)
-        inventory.save(args.out or args.inventory)
-        _write(args.report, to_markdown(inventory))
-        _write(args.csv, to_csv(inventory))
-        candidates = sum(r.delete for r in inventory.resources)
-        print(f"{len(inventory.resources)} resources, {candidates} cleanup candidates")
-        return 0
-
-    if args.command == "generate":
-        skip: set[str] = set()
-        if args.existing_tf or args.existing_state:
-            skip = compare(inventory, args.existing_tf, args.existing_state).managed_keys
-        if args.skip_candidates:
-            _need_classified(inventory, "generate --skip-candidates")
-        gen = generate(inventory, args.out_dir, args.region, skip, args.skip_candidates)
-        print(f"{len(gen.entries)} import blocks -> {args.out_dir} ({len(skip)} already managed)")
-        return 0
-
-    if args.command == "compare":
-        if not args.tf_dir and not args.state:
-            raise SystemExit("compare: give at least one --tf-dir or --state")
-        result = compare(inventory, args.tf_dir, args.state)
-        text = compare_markdown(result)
-        _write(args.report, text)
-        _write(args.json, json.dumps(result.to_dict(), indent=2) + "\n")
-        if not args.report:
-            print(text)
-        return 0
-
-    _need_classified(inventory, "cleanup")
-    plan = plan_cleanup(inventory, args.tf_dir, args.mode, args.apply)
-    text = cleanup_markdown(plan, args.apply)
-    _write(args.report, text)
-    print(text)
-    return 0
+    return args.func(args)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

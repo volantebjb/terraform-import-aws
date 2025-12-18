@@ -21,26 +21,14 @@ from typing import Any
 import hcl2
 from lark.exceptions import LarkError
 
-from aws_tf_import.models import (
-    BUCKET,
-    GROUP,
-    INSTANCE_PROFILE,
-    POLICY,
-    ROLE,
-    USER,
-    Inventory,
-)
+from aws_tf_import.models import POLICY, Inventory
+from aws_tf_import.tftypes import TOP_LEVEL
 
 log = logging.getLogger(__name__)
 
 # Terraform type -> (inventory kind, attribute that holds the AWS name)
-IDENTITY = {
-    "aws_iam_role": (ROLE, "name"),
-    "aws_iam_policy": (POLICY, "name"),
-    "aws_iam_user": (USER, "name"),
-    "aws_iam_group": (GROUP, "name"),
-    "aws_iam_instance_profile": (INSTANCE_PROFILE, "name"),
-    "aws_s3_bucket": (BUCKET, "bucket"),
+IDENTITY: dict[str, tuple[str, str]] = {
+    t.name: (t.kind, t.name_attr) for t in TOP_LEVEL.values() if t.name_attr
 }
 
 

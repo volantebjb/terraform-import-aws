@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from aws_tf_import import tftypes
 from aws_tf_import.hcl import Attr, Block, Expr, JsonEncode, render_file
 from aws_tf_import.models import (
     BUCKET,
@@ -111,6 +112,7 @@ class Generator:
         provider: str | None = None,
         policy_arn: str | None = None,
     ) -> str:
+        tftypes.get(tf_type, owner.kind)
         name = self.label(tf_type, base)
         block.type, block.labels = "resource", [tf_type, name]
         if provider:
