@@ -25,6 +25,9 @@ class TfType:
     """The format of the `id` in its `import` block."""
     name_attr: str | None = None
     """Top-level types only: the attribute that holds the AWS name."""
+    id_changes: bool = False
+    """True when the import ID changes while the resource stays the same (a user's group list).
+    Its label is then kept per owner, not per import ID."""
 
     @property
     def top_level(self) -> bool:
@@ -42,7 +45,7 @@ _ALL = (
     TfType("aws_iam_user", USER, "user name", "name"),
     TfType("aws_iam_user_policy", USER, "user:policy"),
     TfType("aws_iam_user_policy_attachment", USER, "user/policy-ARN"),
-    TfType("aws_iam_user_group_membership", USER, "user/group1/group2/..."),
+    TfType("aws_iam_user_group_membership", USER, "user/group1/group2/...", id_changes=True),
     TfType("aws_iam_instance_profile", INSTANCE_PROFILE, "instance profile name", "name"),
     TfType("aws_s3_bucket", BUCKET, "bucket name", "bucket"),
     TfType("aws_s3_bucket_policy", BUCKET, "bucket name"),
@@ -64,6 +67,12 @@ def get(name: str, kind: str) -> TfType:
     if t.kind != kind:
         raise ValueError(f"{name} belongs to kind {t.kind!r}, not {kind!r}")
     return t
+
+
+def label_key(tf_type: str, owner: str, import_id: str) -> tuple[str, str]:
+    """The key that keeps a resource's Terraform label stable from one run to the next."""
+    t = TYPES.get(tf_type)
+    return (tf_type, owner if t and t.id_changes else import_id)
 
 
 def render_table() -> str:

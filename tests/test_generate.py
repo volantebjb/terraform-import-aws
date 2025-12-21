@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from aws_tf_import.generate import MANIFEST, Generator, generate, label_base
 from aws_tf_import.models import Inventory, Resource
 
@@ -115,3 +117,50 @@ def test_bucket_settings_edge_cases(tmp_path: Path) -> None:
     assert "newer_noncurrent_versions = 3" in text
     assert "filter {}" in text
     assert "provider" not in text
+
+
+def _bare_role(name: str) -> Resource:
+    trust = {"Version": "2012-10-17", "Statement": []}
+    return Resource("role", name, f"arn:aws:iam::1:role/{name}", {"assume_role_policy": trust})
+
+
+def test_labels_stay_stable_when_run_again(tmp_path: Path) -> None:
+    generate(Inventory("1", "now", [_bare_role("app_role")]), tmp_path, "us-east-1")
+    # A new role with a colliding label sorts first. Without the manifest it would take
+    # `app_role` and move the old role to `app_role_2`.
+    inv = Inventory("1", "now", [_bare_role("app-role"), _bare_role("app_role")])
+    gen = generate(inv, tmp_path, "us-east-1")
+    labels = {e.import_id: e.address for e in gen.entries}
+    assert labels == {"app_role": "aws_iam_role.app_role", "app-role": "aws_iam_role.app_role_2"}
+
+
+def test_labels_of_gone_resources_are_not_reused(tmp_path: Path) -> None:
+    generate(Inventory("1", "now", [_bare_role("old")]), tmp_path, "us-east-1")
+    gen = generate(Inventory("1", "now", [_bare_role("Old")]), tmp_path, "us-east-1")
+    assert [e.address for e in gen.entries] == ["aws_iam_role.old_2"]
+
+
+def test_group_membership_label_survives_a_new_group(tmp_path: Path) -> None:
+    def user(groups: list[str]) -> Resource:
+        return Resource("user", "bob", "arn:u", {"groups": groups})
+
+    first = generate(Inventory("1", "now", [user(["a"])]), tmp_path, "us-east-1")
+    second = generate(Inventory("1", "now", [user(["a", "b"])]), tmp_path, "us-east-1")
+    assert [e.address for e in first.entries] == [e.address for e in second.entries]
+    assert second.entries[-1].import_id == "bob/a/b"
+
+
+def test_old_files_are_removed_and_other_files_kept(tmp_path: Path) -> None:
+    bucket = Resource("bucket", "b", "arn:aws:s3:::b", {"region": "us-east-1"})
+    generate(Inventory("1", "now", [bucket]), tmp_path, "us-east-1")
+    (tmp_path / "removed.tf").write_text("# written by cleanup\n")
+    generate(Inventory("1", "now", [_bare_role("r")]), tmp_path, "us-east-1")
+    assert not (tmp_path / "s3_buckets.tf").exists()
+    assert (tmp_path / "iam_roles.tf").exists()
+    assert (tmp_path / "removed.tf").exists()
+
+
+def test_refuses_a_folder_of_another_account(tmp_path: Path) -> None:
+    generate(Inventory("1", "now", [_bare_role("r")]), tmp_path, "us-east-1")
+    with pytest.raises(ValueError, match="account 1, not 2"):
+        generate(Inventory("2", "now", [_bare_role("r")]), tmp_path, "us-east-1")

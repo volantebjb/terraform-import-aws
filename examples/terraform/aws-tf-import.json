@@ -1,6 +1,18 @@
 {
+  "manifest_version": 2,
   "account_id": "123456789012",
   "default_region": "us-east-1",
+  "files": [
+    "iam_groups.tf",
+    "iam_instance_profiles.tf",
+    "iam_policies.tf",
+    "iam_roles.tf",
+    "iam_users.tf",
+    "imports.tf",
+    "providers.tf",
+    "s3_buckets.tf",
+    "terraform.tf"
+  ],
   "entries": [
     {
       "address": "aws_iam_policy.etl_only",
