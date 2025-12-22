@@ -42,7 +42,8 @@ def test_unreadable_access_keys_make_the_user_unknown(
     inv = discover(aws, services=("iam",))
     alice = inv.find("user", "alice")
     assert alice is not None
-    assert alice.errors and "cannot read access keys" in alice.errors[0]
+    assert alice.errors
+    assert "cannot read access keys" in alice.errors[0]
     assert any(e.startswith("user alice:") for e in inv.errors)
 
     classify(inv, 90, datetime(2025, 7, 31, tzinfo=UTC))
@@ -57,7 +58,8 @@ def test_a_resource_with_errors_is_never_a_candidate() -> None:
     assert policy.status == NOT_ATTACHED
     assert not policy.delete
     assert "kept: read errors" in policy.reason
-    assert role.status == UNKNOWN and not role.delete
+    assert role.status == UNKNOWN
+    assert not role.delete
 
 
 def test_role_reason_names_the_400_day_limit() -> None:
@@ -78,7 +80,8 @@ def test_a_broken_state_file_is_reported(tmp_path: Path) -> None:
     bad = tmp_path / "bad.tfstate"
     bad.write_text("{ not json")
     result = compare(Inventory.load(EXAMPLE / "classified.json"), states=[bad])
-    assert len(result.unreadable) == 1 and "bad.tfstate" in result.unreadable[0]
+    assert len(result.unreadable) == 1
+    assert "bad.tfstate" in result.unreadable[0]
 
 
 @pytest.fixture

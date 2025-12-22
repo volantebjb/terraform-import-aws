@@ -132,8 +132,8 @@ def cmd_types(_: argparse.Namespace) -> int:
 # Parser
 
 
-def _sub(sub: argparse._SubParsersAction, name: str, func: Command, help: str) -> Any:
-    p = sub.add_parser(name, help=help, description=help)
+def _sub(sub: argparse._SubParsersAction, name: str, func: Command, summary: str) -> Any:
+    p = sub.add_parser(name, help=summary, description=summary)
     p.set_defaults(func=func)
     return p
 

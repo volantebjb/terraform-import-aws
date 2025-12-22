@@ -325,14 +325,11 @@ class Generator:
         )
 
     def _provider_blocks(self) -> list[Block]:
-        blocks = [Block("provider", ["aws"]).attr("region", self.default_region)]
-        for region in sorted(self.regions):
-            blocks.append(
-                Block("provider", ["aws"])
-                .attr("alias", region_alias(region))
-                .attr("region", region)
-            )
-        return blocks
+        aliases = [
+            Block("provider", ["aws"]).attr("alias", region_alias(region)).attr("region", region)
+            for region in sorted(self.regions)
+        ]
+        return [Block("provider", ["aws"]).attr("region", self.default_region), *aliases]
 
     @staticmethod
     def _import_block(e: Entry) -> Block:
@@ -381,60 +378,52 @@ def _lifecycle_filter(rule: dict[str, Any]) -> Block:
             inner.attr("prefix", a["Prefix"])
         if a.get("Tags"):
             inner.attr("tags", {t["Key"]: t["Value"] for t in a["Tags"]})
-        for api, tf in _SIZE_KEYS:
-            if api in a:
-                inner.attr(tf, a[api])
-        return f.block(inner)
+        return f.block(_copy(inner, a, _SIZE_KEYS))
     if "Prefix" in raw:
         f.attr("prefix", raw["Prefix"])
-    for api, tf in _SIZE_KEYS:
-        if api in raw:
-            f.attr(tf, raw[api])
+    _copy(f, raw, _SIZE_KEYS)
     if "Tag" in raw:
         f.block(Block("tag").attr("key", raw["Tag"]["Key"]).attr("value", raw["Tag"]["Value"]))
     return f
 
 
+# (API key, Terraform attribute) pairs, copied in this order when the API key is there.
 _SIZE_KEYS = (
     ("ObjectSizeGreaterThan", "object_size_greater_than"),
     ("ObjectSizeLessThan", "object_size_less_than"),
 )
+_EXPIRATION_KEYS = (
+    ("Days", "days"),
+    ("Date", "date"),
+    ("ExpiredObjectDeleteMarker", "expired_object_delete_marker"),
+)
+_TRANSITION_KEYS = (("Days", "days"), ("Date", "date"))
+_NONCURRENT_KEYS = (
+    ("NoncurrentDays", "noncurrent_days"),
+    ("NewerNoncurrentVersions", "newer_noncurrent_versions"),
+)
+
+
+def _copy(block: Block, raw: dict[str, Any], pairs: tuple[tuple[str, str], ...]) -> Block:
+    for api, tf in pairs:
+        if api in raw:
+            block.attr(tf, raw[api])
+    return block
 
 
 def _lifecycle_rule(rule: dict[str, Any]) -> Block:
     out = Block("rule").attr("id", rule.get("ID", "")).attr("status", rule["Status"])
     out.block(_lifecycle_filter(rule))
-    exp = rule.get("Expiration")
-    if exp:
-        e = Block("expiration")
-        if "Days" in exp:
-            e.attr("days", exp["Days"])
-        if "Date" in exp:
-            e.attr("date", exp["Date"])
-        if "ExpiredObjectDeleteMarker" in exp:
-            e.attr("expired_object_delete_marker", exp["ExpiredObjectDeleteMarker"])
-        out.block(e)
+    if rule.get("Expiration"):
+        out.block(_copy(Block("expiration"), rule["Expiration"], _EXPIRATION_KEYS))
     for t in rule.get("Transitions", []):
-        tb = Block("transition")
-        if "Days" in t:
-            tb.attr("days", t["Days"])
-        if "Date" in t:
-            tb.attr("date", t["Date"])
+        tb = _copy(Block("transition"), t, _TRANSITION_KEYS)
         out.block(tb.attr("storage_class", t["StorageClass"]))
-    nve = rule.get("NoncurrentVersionExpiration")
-    if nve:
-        nb = Block("noncurrent_version_expiration")
-        if "NoncurrentDays" in nve:
-            nb.attr("noncurrent_days", nve["NoncurrentDays"])
-        if "NewerNoncurrentVersions" in nve:
-            nb.attr("newer_noncurrent_versions", nve["NewerNoncurrentVersions"])
-        out.block(nb)
+    if rule.get("NoncurrentVersionExpiration"):
+        nve = rule["NoncurrentVersionExpiration"]
+        out.block(_copy(Block("noncurrent_version_expiration"), nve, _NONCURRENT_KEYS))
     for t in rule.get("NoncurrentVersionTransitions", []):
-        tb = Block("noncurrent_version_transition")
-        if "NoncurrentDays" in t:
-            tb.attr("noncurrent_days", t["NoncurrentDays"])
-        if "NewerNoncurrentVersions" in t:
-            tb.attr("newer_noncurrent_versions", t["NewerNoncurrentVersions"])
+        tb = _copy(Block("noncurrent_version_transition"), t, _NONCURRENT_KEYS)
         out.block(tb.attr("storage_class", t["StorageClass"]))
     abort = rule.get("AbortIncompleteMultipartUpload")
     if abort:

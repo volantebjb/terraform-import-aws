@@ -15,6 +15,7 @@ from typing import Any
 INDENT = "  "
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 _INLINE_LIST_MAX = 80
+_FIRST_PRINTABLE = 0x20  # characters below this are control characters
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,7 @@ def quote(text: str) -> str:
             out.append("\\r")
         elif ch == "\t":
             out.append("\\t")
-        elif ord(ch) < 0x20:
+        elif ord(ch) < _FIRST_PRINTABLE:
             out.append(f"\\u{ord(ch):04x}")
         else:
             out.append(ch)

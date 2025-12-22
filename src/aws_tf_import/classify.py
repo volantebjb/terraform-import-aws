@@ -21,6 +21,7 @@ Nothing here deletes anything. A candidate only means the cleanup step may plan 
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -125,15 +126,7 @@ def classify(
     for ip in inventory.by_kind(INSTANCE_PROFILE):
         _classify_instance_profile(ip, role_status)
 
-    members: dict[str, int] = {}
-    for u in inventory.by_kind(USER):
-        for g in u.data.get("groups", []):
-            members[g] = members.get(g, 0) + 1
-    for g in inventory.by_kind(GROUP):
-        count = members.get(g.name, 0)
-        g.status = HAS_MEMBERS if count else EMPTY
-        g.reason = f"{count} member(s)" if count else "no members, review by hand"
-        g.delete = False
+    _classify_groups(inventory)
 
     for b in inventory.by_kind(BUCKET):
         _classify_bucket(b)
@@ -147,6 +140,15 @@ def classify(
     inventory.classified_at = now.isoformat()
     inventory.stale_days = stale_days
     return inventory
+
+
+def _classify_groups(inventory: Inventory) -> None:
+    members = Counter(g for u in inventory.by_kind(USER) for g in u.data.get("groups", []))
+    for g in inventory.by_kind(GROUP):
+        count = members[g.name]
+        g.status = HAS_MEMBERS if count else EMPTY
+        g.reason = f"{count} member(s)" if count else "no members, review by hand"
+        g.delete = False
 
 
 def _classify_policy(p: Resource, role_status: dict[str, str]) -> None:

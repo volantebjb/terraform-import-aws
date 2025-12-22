@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Any
 
 import boto3
@@ -112,7 +113,5 @@ def test_denied_reads_become_errors_not_crashes() -> None:
 
 
 def test_plain_turns_datetimes_into_text() -> None:
-    from datetime import UTC, datetime
-
     value = {"a": [datetime(2025, 1, 17, tzinfo=UTC)]}
     assert plain(value) == {"a": ["2025-01-17T00:00:00Z"]}

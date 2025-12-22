@@ -33,4 +33,11 @@ exclude-newer = "2025-09-06T00:00:00Z"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers --cov=aws_tf_import --cov-report=term-missing --cov-fail-under=90"
+addopts = "--strict-markers --strict-config --cov=aws_tf_import --cov-report=term-missing --cov-fail-under=90"
+# A warning is a failure: a deprecation in boto3 or moto shows up at once, not months later.
+filterwarnings = ["error"]
+xfail_strict = true
+
+[tool.coverage.run]
+# Count both sides of every `if`, not only the lines.
+branch = true

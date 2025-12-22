@@ -46,7 +46,8 @@ def test_scanner_skips_braces_in_strings_comments_and_heredocs() -> None:
     ]
     text, removed = remove_blocks(TRICKY, {"aws_iam_role.a"})
     assert removed == ["resource aws_iam_role.a", "import aws_iam_role.a"]
-    assert "locals {" in text and "aws_iam_role" not in text
+    assert "locals {" in text
+    assert "aws_iam_role" not in text
     assert "\n\n\n" not in text
 
 

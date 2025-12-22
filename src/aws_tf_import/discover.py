@@ -22,7 +22,7 @@ SERVICES = ("iam", "s3")
 
 
 def discover(
-    session: Any,
+    session: boto3.Session,
     services: tuple[str, ...] = SERVICES,
     include: str | None = None,
     exclude: str | None = None,
@@ -52,5 +52,5 @@ def discover(
     return inventory
 
 
-def make_session(profile: str | None, region: str | None) -> Any:
+def make_session(profile: str | None, region: str | None) -> boto3.Session:
     return boto3.Session(profile_name=profile, region_name=region)

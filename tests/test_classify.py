@@ -55,7 +55,8 @@ def test_instance_profiles_groups_buckets(classified: dict[str, Resource]) -> No
     assert classified["group:empty-group"].status == EMPTY
     assert not classified["group:empty-group"].delete
     site = classified["bucket:eu-public-site"]
-    assert site.status == EMPTY and not site.delete
+    assert site.status == EMPTY
+    assert not site.delete
     assert "bucket policy allows any principal with no condition" in site.findings
     assert classified["bucket:app-logs"].findings == []
 
@@ -111,7 +112,8 @@ def test_users_use_the_latest_activity_and_empty_profiles() -> None:
     bucket = Resource("bucket", "b", data={"has_objects": None})
     classify(Inventory("1", "now", [user, profile, bucket]), 90, AS_OF)
     assert user.status == USED
-    assert profile.status == EMPTY and not profile.delete
+    assert profile.status == EMPTY
+    assert not profile.delete
     assert bucket.status == UNKNOWN
 
 

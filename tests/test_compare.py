@@ -33,7 +33,8 @@ def test_resource_blocks_imports_and_unknowns(tmp_path: Path) -> None:
     result = compare(inventory(), [tmp_path])
     assert result.managed_keys == {"role:app-server", "policy:read-logs"}
     assert [f.key for f in result.terraform_only] == ["role:deleted-in-aws"]
-    assert len(result.unreadable) == 1 and "broken.tf" in result.unreadable[0]
+    assert len(result.unreadable) == 1
+    assert "broken.tf" in result.unreadable[0]
     text = render_markdown(result)
     assert "| Already in Terraform | 2 |" in text
     assert "deleted-in-aws" in text
