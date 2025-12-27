@@ -8,11 +8,12 @@ you can delete.
 | `discover` | AWS, read-only | `inventory.json` |
 | `classify` | `inventory.json` | a status per resource, Markdown and CSV reports |
 | `generate` | `inventory.json` | `import` blocks, HCL, a manifest |
+| `verify` | the generated folder | runs `terraform plan`; exit 1 unless every import changes nothing |
 | `cleanup` | the classified inventory and the generated folder | a removal plan; `--apply` edits the `.tf` files |
 | `compare` | the inventory and `.tf` folders or state files | what Terraform already manages |
 
-Status rules: [`classify.py`](src/aws_tf_import/classify.py). Every option: `--help` on each
-command.
+Status rules: [`classify.py`](src/aws_tf_import/classify.py). Plan checks:
+[`verify.py`](src/aws_tf_import/verify.py). Every option: `--help` on each command.
 
 ## Types
 
@@ -46,16 +47,16 @@ uv sync
 uv run aws-tf-import discover --profile prod --out inventory.json
 uv run aws-tf-import classify --inventory inventory.json --report classify.md
 uv run aws-tf-import generate --inventory inventory.json --out-dir terraform --existing-tf ../infra
-terraform -chdir=terraform init && terraform -chdir=terraform plan
+uv run aws-tf-import verify --tf-dir terraform --profile prod
 uv run aws-tf-import cleanup --inventory inventory.json --tf-dir terraform --mode forget
 ```
 
 On a real account:
 
 1. `discover` and `classify`, then review the report with the resource owners.
-2. `generate`, then `terraform plan`. The plan must show imports only, with no change. Then
-   `terraform apply`.
-3. After a review window, `cleanup --apply`, `terraform plan`, check the listed deletes, apply.
+2. `generate`, `verify` until it passes, then `terraform apply`. The apply only imports.
+3. After a review window, `cleanup --apply`, `verify --allow-delete`, check the listed deletes,
+   apply.
 
 ## Example
 

@@ -28,6 +28,8 @@ from aws_tf_import.discover import SERVICES, discover, make_session
 from aws_tf_import.generate import generate
 from aws_tf_import.models import Inventory
 from aws_tf_import.report import to_csv, to_markdown
+from aws_tf_import.verify import render_markdown as verify_markdown
+from aws_tf_import.verify import verify
 
 log = logging.getLogger("aws_tf_import")
 
@@ -124,6 +126,14 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_verify(args: argparse.Namespace) -> int:
+    result = verify(args.tf_dir, args.plan_json, args.profile, args.allow_delete)
+    text = verify_markdown(result)
+    _write(args.report, text)
+    print(text)
+    return 0 if result.ok else 1
+
+
 def cmd_types(_: argparse.Namespace) -> int:
     print(tftypes.render_table(), end="")
     return 0
@@ -184,6 +194,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--skip-candidates", action="store_true", help="do not import cleanup candidates"
     )
+
+    p = _sub(sub, "verify", cmd_verify, "run terraform plan and fail if the import changes AWS")
+    p.add_argument("--tf-dir", type=Path, default=Path("terraform"))
+    p.add_argument("--profile", help="AWS profile for terraform plan")
+    p.add_argument(
+        "--plan-json", type=Path, help="read this plan (terraform show -json) instead of planning"
+    )
+    p.add_argument(
+        "--allow-delete",
+        action="store_true",
+        help="deletes are expected (after cleanup --mode destroy); list them, do not fail",
+    )
+    p.add_argument("--report", type=Path, help="write the result as Markdown")
 
     p = _sub(sub, "compare", cmd_compare, "compare the inventory with existing Terraform")
     p.add_argument("--inventory", type=Path, default=Path("inventory.json"))
