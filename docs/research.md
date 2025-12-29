@@ -55,6 +55,34 @@
 - `terraform-aws-modules/iam`: Apache-2.0.
   <https://github.com/terraform-aws-modules/terraform-aws-iam>
 
+## Import methods
+
+Oldest first. `terraform query` (Terraform 1.14) is newer than the versions this repo pins, so it
+is not used.
+
+| Method | Writes the state | Code | Review before the state changes | Fits this tool |
+|---|---|---|---|---|
+| `terraform import` command (one resource per run) | Terraform, at once, no plan | none: you write it by hand | no | no: one call per resource, nothing to review |
+| Terraformer | Terraformer writes a `terraform.tfstate` file itself | its own HCL, old syntax | no: the state exists before any plan | no, see below |
+| former2 | not written: code only | its own HCL | n/a | no: no import at all |
+| `import` blocks (Terraform 1.5+) | Terraform, on `apply`, after a plan | you bring it | yes: `plan` shows every import | **yes: this tool writes them** |
+| `import` blocks + `plan -generate-config-out` | as above | Terraform's flat "best guess" | yes | partly: see "Not called at run time" below |
+
+Not Terraformer, because:
+
+1. It writes the state file itself. Nothing is planned or reviewed before Terraform thinks it owns
+   the resources. With `import` blocks, `plan` shows each import first, and the `verify` step fails
+   unless the import changes nothing.
+2. Its output targets old Terraform and AWS provider versions. For S3 it writes only
+   `aws_s3_bucket` with versioning and encryption inside the bucket block. AWS provider v4+ split
+   those into separate resources, so on provider 6.x that code plans changes.
+3. Its state is a separate file per service. Moving it into a real backend is a manual step.
+4. It has no idea of used or unused resources, and no cleanup.
+
+Worth taking from the older tools: Terraform's `-generate-config-out` as a fallback for resource
+types that the type registry does not know yet. The tool's own HCL stays the default, because it
+has references between resources and passes `verify`.
+
 ## Reused
 
 | Item | Use | License check |
