@@ -8,12 +8,7 @@ from aws_tf_import.generate import Generator
 from aws_tf_import.hcl import Block
 from aws_tf_import.models import Inventory, Resource
 
-README = Path(__file__).parent.parent / "README.md"
 EXAMPLE = Path(__file__).parent.parent / "examples" / "terraform" / "aws-tf-import.json"
-
-
-def test_readme_lists_the_registry() -> None:
-    assert tftypes.render_table() in README.read_text(encoding="utf-8")
 
 
 def test_example_uses_only_registered_types() -> None:

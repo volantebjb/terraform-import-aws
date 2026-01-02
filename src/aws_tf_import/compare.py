@@ -26,7 +26,6 @@ from aws_tf_import.tftypes import TOP_LEVEL
 
 log = logging.getLogger(__name__)
 
-# Terraform type -> (inventory kind, attribute that holds the AWS name)
 IDENTITY: dict[str, tuple[str, str]] = {
     t.name: (t.kind, t.name_attr) for t in TOP_LEVEL.values() if t.name_attr
 }

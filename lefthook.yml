@@ -1,22 +1,4 @@
-# Git hooks of this repo. They are the only gate: the repo has no CI. Skip once with
-# `LEFTHOOK=0 git commit`, but run the same checks by hand before you push.
-#
-# pre-commit (fast):
-#   - secrets    gitleaks on the staged diff
-#   - shellcheck staged shell scripts
-#   - ruff, ruff format
-#                check the staged Python files
-#   - ty         checks the whole repo when a Python file is staged
-#   - terraform fmt
-#                staged Terraform files
-# pre-push (slower):
-#   - pytest     every test, moto only, coverage at least 90%
-#   - terraform output
-#                scripts/check-terraform.sh: example output up to date, fmt, validate, tflint
-#
-# Versions are the ones of September 2025. ruff and ty run through `uv run` at the versions in
-# uv.lock. gitleaks, shellcheck, Terraform and tflint are the laptop's binaries; the README
-# lists their target versions.
+# The only gate: there is no CI. `LEFTHOOK=0 git commit` skips once; run the checks by hand then
 pre-commit:
   parallel: true
   jobs:

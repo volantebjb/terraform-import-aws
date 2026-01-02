@@ -100,7 +100,6 @@ def check_plan(
         elif actions == ["update"]:
             result.drift.append(Change(address, actions, importing, changed_attributes(change)))
         else:
-            # create, delete+create, create+delete: apply would make or replace a resource.
             attrs = changed_attributes(change) if "delete" in actions else []
             result.blockers.append(Change(address, actions, importing, attrs))
     if manifest:
@@ -110,7 +109,6 @@ def check_plan(
 
 
 def _run(runner: Runner, args: list[str], env: dict[str, str]) -> str:
-    # The arguments are fixed here or come from the command line of the person running the tool.
     done = runner(args, capture_output=True, text=True, env=env, check=False)
     if done.returncode != 0:
         tail = "\n".join((done.stderr or done.stdout).strip().splitlines()[-20:])

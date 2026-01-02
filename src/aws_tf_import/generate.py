@@ -88,8 +88,7 @@ class Generator:
         self.blocks: dict[str, list[Block]] = {f: [] for f in FILES.values()}
         self.entries: list[Entry] = []
         self._used: dict[str, set[str]] = {}
-        # tftypes.label_key -> label of the last run. All are reserved up front, so a
-        # new resource never takes the label of an old one.
+        # Every old label is reserved so a new resource never takes the address of a gone one
         self._previous = previous or {}
         for (tf_type, _), label in self._previous.items():
             self._used.setdefault(tf_type, set()).add(label)
@@ -387,7 +386,7 @@ def _lifecycle_filter(rule: dict[str, Any]) -> Block:
     return f
 
 
-# (API key, Terraform attribute) pairs, copied in this order when the API key is there.
+# Copied in this order, so the output stays byte-for-byte the same
 _SIZE_KEYS = (
     ("ObjectSizeGreaterThan", "object_size_greater_than"),
     ("ObjectSizeLessThan", "object_size_less_than"),
@@ -453,7 +452,6 @@ def generate(
     files = gen.run()
     out_dir.mkdir(parents=True, exist_ok=True)
     for name in set(old.get("files", [])) - set(files):
-        # Only files that this tool wrote last time are removed.
         (out_dir / name).unlink(missing_ok=True)
     for name, text in files.items():
         (out_dir / name).write_text(text, encoding="utf-8", newline="\n")

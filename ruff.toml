@@ -1,9 +1,6 @@
-# ruff settings for the Python files in this repo. When Python files are staged, lefthook runs
-# `ruff check` and `ruff format --check` on the staged files only, and `ty check` on the whole repo.
 line-length = 100
 
 [lint]
-# A strict set. Each code is a rule group from the ruff docs.
 select = [
     "E", "W", "F",  # pycodestyle and pyflakes: the basics
     "I",            # import order
@@ -26,7 +23,7 @@ select = [
     "SIM",          # simpler code
     "UP",           # modern Python syntax
 ]
-# ANN401 bans `Any` in hints. An explicit `Any` is allowed: boto3 clients have no types here.
+# boto3 clients have no types here, so an explicit `Any` is allowed
 ignore = ["ANN401"]
 
 [lint.mccabe]
@@ -37,5 +34,5 @@ max-args = 7
 max-returns = 8
 
 [lint.per-file-ignores]
-# Tests use plain asserts and literal values, and fakes that mirror the AWS argument names.
+# Fakes in tests mirror the AWS argument names
 "tests/**" = ["S101", "PLR2004", "ARG", "N803"]

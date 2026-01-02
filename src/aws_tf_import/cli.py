@@ -65,9 +65,6 @@ def _load_classified(path: Path, command: str) -> Inventory:
     return inventory
 
 
-# Commands
-
-
 def cmd_discover(args: argparse.Namespace) -> int:
     inventory = discover(
         make_session(args.profile, args.region), args.services, args.include, args.exclude
@@ -75,7 +72,6 @@ def cmd_discover(args: argparse.Namespace) -> int:
     inventory.save(args.out)
     print(f"{len(inventory.resources)} resources, {len(inventory.errors)} errors -> {args.out}")
     if inventory.errors:
-        # The file is still written. Resources with errors are never cleanup candidates.
         print("discover: some reads failed; see the warnings above", file=sys.stderr)
         return 1
     return 0
@@ -137,9 +133,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
 def cmd_types(_: argparse.Namespace) -> int:
     print(tftypes.render_table(), end="")
     return 0
-
-
-# Parser
 
 
 def _sub(sub: argparse._SubParsersAction, name: str, func: Command, summary: str) -> Any:

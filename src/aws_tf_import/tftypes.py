@@ -4,7 +4,7 @@ Each step reads this table instead of keeping its own list:
 
 - `generate` refuses a type that is not here, or that belongs to another inventory kind.
 - `compare` finds managed resources by the `name_attr` of the top-level types.
-- `aws-tf-import types` prints the table, and a test checks that the README lists the same types.
+- `aws-tf-import types` prints the table.
 
 To add a Terraform type: add a row here, then write it in `generate`.
 """

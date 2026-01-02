@@ -13,32 +13,8 @@ you can delete.
 | `compare` | the inventory and `.tf` folders or state files | what Terraform already manages |
 
 Status rules: [`classify.py`](src/aws_tf_import/classify.py). Plan checks:
-[`verify.py`](src/aws_tf_import/verify.py). Every option: `--help` on each command.
-
-## Types
-
-`aws-tf-import types` prints this table, and a test checks that it matches.
-
-| Terraform type | Owner | Import ID |
-|---|---|---|
-| `aws_iam_policy` | policy | `policy ARN` |
-| `aws_iam_group` | group | `group name` |
-| `aws_iam_group_policy` | group | `group:policy` |
-| `aws_iam_group_policy_attachment` | group | `group/policy-ARN` |
-| `aws_iam_role` | role | `role name` |
-| `aws_iam_role_policy` | role | `role:policy` |
-| `aws_iam_role_policy_attachment` | role | `role/policy-ARN` |
-| `aws_iam_user` | user | `user name` |
-| `aws_iam_user_policy` | user | `user:policy` |
-| `aws_iam_user_policy_attachment` | user | `user/policy-ARN` |
-| `aws_iam_user_group_membership` | user | `user/group1/group2/...` |
-| `aws_iam_instance_profile` | instance_profile | `instance profile name` |
-| `aws_s3_bucket` | bucket | `bucket name` |
-| `aws_s3_bucket_policy` | bucket | `bucket name` |
-| `aws_s3_bucket_versioning` | bucket | `bucket name` |
-| `aws_s3_bucket_server_side_encryption_configuration` | bucket | `bucket name` |
-| `aws_s3_bucket_lifecycle_configuration` | bucket | `bucket name` |
-| `aws_s3_bucket_public_access_block` | bucket | `bucket name` |
+[`verify.py`](src/aws_tf_import/verify.py). Supported types: `aws-tf-import types`. Every option:
+`--help` on each command.
 
 ## Use
 
@@ -58,21 +34,6 @@ On a real account:
 3. After a review window, `cleanup --apply`, `verify --allow-delete`, check the listed deletes,
    apply.
 
-## Example
-
-[`examples/`](examples) is the output for the fake account in
-[`tests/fixtures/inventory.json`](tests/fixtures/inventory.json). `scripts/check-terraform.sh`
-writes it again and fails if anything changed. Then it runs `terraform fmt -check`,
-`terraform validate` and tflint on it. It makes no AWS call.
-
-After a change to the generator, write it again:
-
-```bash
-uv run aws-tf-import classify --inventory tests/fixtures/inventory.json --out examples/classified.json \
-  --as-of 2024-12-30T12:00:00Z --report examples/report.md --csv examples/report.csv
-uv run aws-tf-import generate --inventory examples/classified.json --out-dir examples/terraform
-```
-
 ## Develop
 
 ```bash
@@ -81,10 +42,14 @@ uv run pytest
 bash scripts/check-terraform.sh
 ```
 
-| Hook | Checks |
-|---|---|
-| pre-commit | gitleaks, shellcheck, ruff, ruff format, ty, `terraform fmt` |
-| commit-msg | the first line looks like `feat: text` |
-| pre-push | pytest, `scripts/check-terraform.sh` |
+There is no CI; the hooks in [`lefthook.yml`](lefthook.yml) are the gate. Laptop tools with no pin
+file: tflint 0.59.1, gitleaks 8.28.0, shellcheck 0.11.0.
 
-There is no CI. Laptop tools with no pin file: tflint 0.59.1, gitleaks 8.28.0, shellcheck 0.11.0.
+[`examples/`](examples) is the output for [`tests/fixtures/inventory.json`](tests/fixtures/inventory.json).
+After a change to the generator, write it again:
+
+```bash
+uv run aws-tf-import classify --inventory tests/fixtures/inventory.json --out examples/classified.json \
+  --as-of 2024-12-30T12:00:00Z --report examples/report.md --csv examples/report.csv
+uv run aws-tf-import generate --inventory examples/classified.json --out-dir examples/terraform
+```

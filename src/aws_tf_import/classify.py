@@ -7,7 +7,8 @@ The rule (default 90 days):
 | role, user | USED: last use within the window | no |
 | role, user | STALE: last use older than the window | no, flagged for review |
 | role, user | NEW: never used, created within the window | no |
-| role, user | NOT_USED: never used, created before the window | yes |
+| role, user | NOT_USED: never used, created before the window (roles: no use in 400 days) | yes |
+| role, user | UNKNOWN: a read failed in discover | no |
 | policy | ATTACHED: attached to a user, a group, a kept role, or used as a boundary | no |
 | policy | ATTACHED_TO_STALE: attached only to roles that are STALE or NOT_USED | no |
 | policy | ATTACHED_TO_UNUSED: attached only to NOT_USED roles | yes |
@@ -16,7 +17,8 @@ The rule (default 90 days):
 | group | HAS_MEMBERS or EMPTY (review only) | no |
 | bucket | HAS_OBJECTS or EMPTY (review only), plus security findings | no |
 
-Nothing here deletes anything. A candidate only means the cleanup step may plan its removal.
+A resource with read errors from discover is never a candidate. Nothing here deletes anything:
+a candidate only means the cleanup step may plan its removal.
 """
 
 from __future__ import annotations
@@ -68,8 +70,6 @@ def latest(*values: str | None) -> datetime | None:
     return max(times) if times else None
 
 
-# IAM keeps the last use of a role for 400 days only. A role with no date was not used in that
-# time; it may have been used before.
 ROLE_NEVER = "no use in the last 400 days (IAM keeps role use for 400 days)"
 
 
@@ -131,7 +131,7 @@ def classify(
     for b in inventory.by_kind(BUCKET):
         _classify_bucket(b)
 
-    # Safety rule: a resource that was not read in full is never a cleanup candidate.
+    # Missing data can look like no use
     for r in inventory.resources:
         if r.errors and r.delete:
             r.delete = False

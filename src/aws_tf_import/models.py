@@ -33,7 +33,7 @@ class Resource:
     delete: bool = False
     reason: str = ""
     findings: list[str] = field(default_factory=list)
-    # Reads that failed in discover. A resource with errors is never a cleanup candidate.
+    # Failed reads in discover; such a resource is never a cleanup candidate
     errors: list[str] = field(default_factory=list)
 
     @property
